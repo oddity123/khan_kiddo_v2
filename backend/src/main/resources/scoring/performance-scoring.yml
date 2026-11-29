@@ -7,9 +7,9 @@ app:
     max-score: 98
     # penalty = density-multiplier * (1 - exp(-density-decay * weightedDensity))
     # 区分度主要靠密度曲线；severe 仅作 FATAL 轻量加成，避免稀疏 FATAL 断崖
-    # 目标：0 错=98；轻错≈87–91；中等≈80–85；重错≈65–73（轻重差 ≥ 15）
-    density-decay: 0.45
-    density-multiplier: 46
+    # 目标：0 错=98；轻错（~5错/25句）≈90–94；中等偏轻（13错/17句）≈78–84；中等偏重（22错/17句或30错/45句）≈70–81；重错（80错/27句）≈52–62（轻重差 ≥ 20）
+    density-decay: 0.70
+    density-multiplier: 54
     # 密度/占比分母平滑：effectiveSentences = totalSentences + k，缓解极短对话过度扣分
     density-smoothing-k: 2.0
     # 计入综合分分母的最小英文词数（过滤 ≤2 词极短附和/单字碎片，避免稀释错误密度）

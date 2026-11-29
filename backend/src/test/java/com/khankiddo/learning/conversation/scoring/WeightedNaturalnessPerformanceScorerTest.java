@@ -129,25 +129,28 @@ class WeightedNaturalnessPerformanceScorerTest {
     }
 
     /**
-     * doc.md 典型队列区分度：轻错 / 中错 / 重错应拉开，且 0 错仍为满分。
+     * 典型队列区分度：零错 / 轻错 / 中等偏轻 / 中等偏重 / 重错应拉开，且 0 错仍为满分。
      */
     @Test
     void typicalQueues_separateLightMediumHeavyScores() {
         int zero = scorer.score(new PerformanceScoringInput(10, List.of())).overall();
+        int sparseLight = scorer.score(sparseLightQueue()).overall();
         int light = scorer.score(lightQueue()).overall();
         int medium = scorer.score(mediumQueue()).overall();
         int heavy = scorer.score(heavyQueue()).overall();
 
         assertThat(zero).isEqualTo(98);
-        assertThat(light).isBetween(87, 91);
-        assertThat(medium).isBetween(80, 85);
-        assertThat(heavy).isBetween(65, 73);
-        assertThat(light - heavy).isGreaterThanOrEqualTo(15);
+        assertThat(sparseLight).isBetween(90, 94);
+        assertThat(light).isBetween(78, 84);
+        assertThat(medium).isBetween(69, 76);
+        assertThat(heavy).isBetween(52, 62);
+        assertThat(light - heavy).isGreaterThanOrEqualTo(20);
+        assertThat(sparseLight).isGreaterThan(light);
         assertThat(light).isGreaterThan(medium);
         assertThat(medium).isGreaterThan(heavy);
 
-        System.out.printf("score bands: zero=%d light=%d medium=%d heavy=%d diff(L-H)=%d%n",
-                zero, light, medium, heavy, light - heavy);
+        System.out.printf("score bands: zero=%d sparseLight=%d light=%d medium=%d heavy=%d diff(L-H)=%d%n",
+                zero, sparseLight, light, medium, heavy, light - heavy);
     }
 
     @Test
@@ -215,6 +218,16 @@ class WeightedNaturalnessPerformanceScorerTest {
         assertThat(effectiveDenominator).isEqualTo(27);
         assertThat(scoreWithFilteredNoise).isEqualTo(scoreWithoutNoise);
         assertThat(dilutedScoreIfUnfiltered).isGreaterThan(scoreWithFilteredNoise);
+    }
+
+    /** 25 句 / 5 处轻错（真正高分段好学生样本） */
+    private static PerformanceScoringInput sparseLightQueue() {
+        return new PerformanceScoringInput(25, List.of(
+                new PerformanceScoringInput.SentenceErrors(List.of("ARTICLE_FIRST_MENTION")),
+                new PerformanceScoringInput.SentenceErrors(List.of("COLLOCATION")),
+                new PerformanceScoringInput.SentenceErrors(List.of("PLURAL_COUNTABLE")),
+                new PerformanceScoringInput.SentenceErrors(List.of("PREP_FIXED")),
+                new PerformanceScoringInput.SentenceErrors(List.of("LEXICAL_GAP"))));
     }
 
     /** ~17 句 / 13 错轻错形态（搭配占比适中，不以 6 条 COLLOCATION 主导） */
@@ -298,8 +311,8 @@ class WeightedNaturalnessPerformanceScorerTest {
         properties.setBaseScore(98);
         properties.setMinScore(45);
         properties.setMaxScore(98);
-        properties.setDensityDecay(0.45);
-        properties.setDensityMultiplier(46);
+        properties.setDensityDecay(0.70);
+        properties.setDensityMultiplier(54);
         properties.setDensitySmoothingK(2.0);
         properties.setMaxWeightedPenaltyPerSentence(6.0);
         properties.setSevereSentencePenalty(12.0);
