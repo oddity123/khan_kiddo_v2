@@ -27,6 +27,8 @@ public class PerformanceScoringProperties {
      * 避免极短对话（1–2 句）因单句错误被过度拉低。
      */
     private double densitySmoothingK = 2.0;
+    /** 计入综合评分分母的最小英文词数（过滤极短附和/碎片，避免稀释错误密度）。 */
+    private int minEffectiveSentenceWords = 3;
     private double maxWeightedPenaltyPerSentence = 6.0;
     private double severeSentencePenalty = 12.0;
     private double naturalnessSentencePenalty = 8.0;

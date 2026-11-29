@@ -60,7 +60,9 @@ class SchemaLoaderTest {
                 .path("properties").path("items").path("items");
 
         assertThat(toStringList(item.path("required")))
-                .containsExactlyInAnyOrder("originalSentence", "suggestion", "errors");
+                .containsExactlyInAnyOrder("sentenceIndex", "originalSentence", "suggestion", "errors");
+        assertThat(item.path("properties").path("sentenceIndex").path("type").asText()).isEqualTo("integer");
+        assertThat(item.path("properties").path("sentenceIndex").path("minimum").asInt()).isEqualTo(1);
         assertThat(item.path("properties").path("suggestion").path("minLength").asInt()).isEqualTo(1);
         assertThat(item.path("properties").path("errors").path("minItems").asInt()).isEqualTo(1);
         // items 本身允许空数组（无问题句）

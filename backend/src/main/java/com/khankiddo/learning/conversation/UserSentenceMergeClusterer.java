@@ -46,8 +46,8 @@ public final class UserSentenceMergeClusterer {
                 continue;
             }
             if (isAssistant(message)) {
-                // 单条达到长度上限，或已经有一条短 AI 后又来一条 assistant：硬断开。
-                if (isLongAssistant(message, shortAssistantMaxChars) || !pendingGap.isEmpty()) {
+                // 长度达上限、含提问/示范引语，或已经有一条短 AI 后又来一条 assistant：硬断开。
+                if (isHardBreakAssistant(message, shortAssistantMaxChars) || !pendingGap.isEmpty()) {
                     flush(current, gaps, candidates);
                     current = new ArrayList<>();
                     gaps = new ArrayList<>();
@@ -133,9 +133,23 @@ public final class UserSentenceMergeClusterer {
         return first >= 'A' && first <= 'Z';
     }
 
-    private static boolean isLongAssistant(ConversationMessageDto message, int shortAssistantMaxChars) {
+    private static boolean isHardBreakAssistant(ConversationMessageDto message, int shortAssistantMaxChars) {
         String content = message.getContent();
-        return content != null && content.trim().length() >= shortAssistantMaxChars;
+        if (content == null) {
+            return false;
+        }
+        String trimmed = content.trim();
+        return trimmed.length() >= shortAssistantMaxChars || containsQuestionOrQuote(trimmed);
+    }
+
+    private static boolean containsQuestionOrQuote(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '?' || c == '？' || c == '"' || c == '\u201c' || c == '\u201d') {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String shortAssistantText(ConversationMessageDto message) {

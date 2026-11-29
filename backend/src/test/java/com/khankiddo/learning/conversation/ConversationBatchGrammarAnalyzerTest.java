@@ -103,8 +103,28 @@ class ConversationBatchGrammarAnalyzerTest {
                 any(), any(), any(), eq(2), eq(2), any());
         assertThat(merged.getItems())
                 .extracting(GrammarSentenceItemDto::getOriginalSentence)
-                .containsExactly("batch-1", "batch-2");
+                .containsExactly("I go.", "You go.");
         assertThat(properties.getBatchConcurrentLimit()).isEqualTo(5);
+    }
+
+    @Test
+    void rebindsEachBatchIndependentlyByBatchLocalSentenceIndex() {
+        when(grammarAnalysisHelper.analyzeGrammar(
+                any(), any(), any(), anyInt(), anyInt(), any()))
+                .thenAnswer(invocation -> {
+                    int batchNum = invocation.getArgument(3);
+                    if (batchNum == 1) {
+                        return resultFor(2, "rewritten batch 1 sentence 2");
+                    }
+                    return resultFor(1, "rewritten batch 2 sentence 1");
+                });
+
+        GrammarAnalysisResult merged = analyzer.analyzeInBatches(
+                twoBatchSentences(), "system", model(), "analysis-rebind", progress -> {});
+
+        assertThat(merged.getItems())
+                .extracting(GrammarSentenceItemDto::getOriginalSentence)
+                .containsExactly("She go.", "You go.");
     }
 
     @Test
@@ -122,7 +142,7 @@ class ConversationBatchGrammarAnalyzerTest {
                     if (batchNum == 1 && firstBatchFirstAttempt.getAndSet(false)) {
                         throw new BadRequestException("AI 分析失败: connection reset");
                     }
-                    return resultFor("batch-" + batchNum);
+                    return resultFor(1, "batch-" + batchNum);
                 });
 
         GrammarAnalysisResult merged = analyzer.analyzeInBatches(
@@ -133,7 +153,7 @@ class ConversationBatchGrammarAnalyzerTest {
         assertThat(callOrder).contains(2, 3);
         assertThat(merged.getItems())
                 .extracting(GrammarSentenceItemDto::getOriginalSentence)
-                .containsExactly("batch-1", "batch-2", "batch-3");
+                .containsExactly("I go.", "You go.", "Ken go.");
     }
 
     private static ResolvedLlmModel model() {
@@ -154,8 +174,15 @@ class ConversationBatchGrammarAnalyzerTest {
     }
 
     private static GrammarAnalysisResult resultFor(String original) {
+        return resultFor(1, original);
+    }
+
+    private static GrammarAnalysisResult resultFor(int sentenceIndex, String original) {
         return GrammarAnalysisResult.builder()
-                .items(List.of(GrammarSentenceItemDto.builder().originalSentence(original).build()))
+                .items(List.of(GrammarSentenceItemDto.builder()
+                        .sentenceIndex(sentenceIndex)
+                        .originalSentence(original)
+                        .build()))
                 .build();
     }
 }

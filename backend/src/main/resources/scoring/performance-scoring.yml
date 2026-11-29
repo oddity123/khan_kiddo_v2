@@ -12,6 +12,8 @@ app:
     density-multiplier: 46
     # 密度/占比分母平滑：effectiveSentences = totalSentences + k，缓解极短对话过度扣分
     density-smoothing-k: 2.0
+    # 计入综合分分母的最小英文词数（过滤 ≤2 词极短附和/单字碎片，避免稀释错误密度）
+    min-effective-sentence-words: 3
     # 单句加权扣分上限，避免一句多错过度拉低分数
     max-weighted-penalty-per-sentence: 6.0
     # 含 FATAL 级错误句子的额外扣分系数（与字典 errorLevel 对齐）

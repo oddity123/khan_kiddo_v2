@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -14,6 +15,10 @@ import java.util.regex.Pattern;
 final class GrammarAnalysisSanitizerRules {
 
     private static final Pattern ELLIPSIS = Pattern.compile("\\.{2,}|…+");
+
+    /** 仅用于口语自修检测时剥离的纯犹豫填充词（不含任何实义词）。 */
+    private static final Set<String> SPOKEN_FILLERS = Set.of(
+            "uh", "um", "umm", "uhh", "mm", "mmm", "er", "erm");
 
     private static final List<String> NO_CHANGE_PHRASES = List.of(
             "无需修改",
@@ -69,7 +74,7 @@ final class GrammarAnalysisSanitizerRules {
     /**
      * 口语自修：{@code wrongProbe} 的词序列紧贴 {@code correctProbe}，
      * 或中间隔着同一段 1–2 词前缀后重启（{@code [P] wrong [P] correct}）。
-     * 按词对齐，避免命中词内片段。
+     * 按词对齐，并在剥离纯犹豫填充词（uh/um/mm/er 等）后再次判定，避免填充词夹杂导致漏检。
      */
     static boolean isSelfCorrection(String normalizedOriginal, String wrongProbe, String correctProbe) {
         String original = normalize(normalizedOriginal);
@@ -84,8 +89,54 @@ final class GrammarAnalysisSanitizerRules {
         String[] words = original.split(" ");
         String[] wrongTokens = wrong.split(" ");
         String[] correctTokens = correct.split(" ");
+        if (matchesSelfCorrection(words, wrongTokens, correctTokens)) {
+            return true;
+        }
+
+        String[] filteredWords = stripSpokenFillers(words);
+        String[] filteredWrong = stripSpokenFillers(wrongTokens);
+        String[] filteredCorrect = stripSpokenFillers(correctTokens);
+        if (filteredWords.length == 0 || filteredWrong.length == 0 || filteredCorrect.length == 0
+                || Arrays.equals(filteredWrong, filteredCorrect)) {
+            return false;
+        }
+        if (matchesSelfCorrection(filteredWords, filteredWrong, filteredCorrect)) {
+            return true;
+        }
+
+        String[] collapsedWords = collapseAdjacentDuplicateTokens(filteredWords);
+        String[] collapsedWrong = collapseAdjacentDuplicateTokens(filteredWrong);
+        String[] collapsedCorrect = collapseAdjacentDuplicateTokens(filteredCorrect);
+        if (collapsedWrong.length == 0 || collapsedCorrect.length == 0
+                || Arrays.equals(collapsedWrong, collapsedCorrect)) {
+            return false;
+        }
+        return matchesSelfCorrection(collapsedWords, collapsedWrong, collapsedCorrect);
+    }
+
+    private static boolean matchesSelfCorrection(String[] words, String[] wrongTokens, String[] correctTokens) {
         return containsAdjacentTokens(words, wrongTokens, correctTokens)
                 || hasSharedPrefixRestart(words, wrongTokens, correctTokens);
+    }
+
+    private static String[] stripSpokenFillers(String[] tokens) {
+        List<String> kept = new ArrayList<>(tokens.length);
+        for (String token : tokens) {
+            if (!SPOKEN_FILLERS.contains(token)) {
+                kept.add(token);
+            }
+        }
+        return kept.toArray(new String[0]);
+    }
+
+    private static String[] collapseAdjacentDuplicateTokens(String[] tokens) {
+        List<String> collapsed = new ArrayList<>(tokens.length);
+        for (String token : tokens) {
+            if (collapsed.isEmpty() || !collapsed.get(collapsed.size() - 1).equals(token)) {
+                collapsed.add(token);
+            }
+        }
+        return collapsed.toArray(new String[0]);
     }
 
     static boolean containsNoChangePhrase(String point) {

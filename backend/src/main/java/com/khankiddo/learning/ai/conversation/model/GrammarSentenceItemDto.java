@@ -14,6 +14,7 @@ import java.util.List;
 @AllArgsConstructor
 public class GrammarSentenceItemDto {
 
+    private Integer sentenceIndex;
     private String originalSentence;
     private String suggestion;
 

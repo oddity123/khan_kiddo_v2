@@ -32,8 +32,9 @@ This is spoken English, not an essay. Apply a spoken-English bar, not a written-
 - Utterances that contain any Chinese characters are routed elsewhere before Stage2; do not expect them in this input.
 
 ## Field rules
-- `originalSentence`: one sentence only; split multi-sentence utterances into multiple items.
-- `suggestion`: required non-empty full natural rewrite; keep meaning and spoken tone.
+- `sentenceIndex`: required 1-based integer matching the numbered input utterance (`1.`, `2.`, ...). Emit at most one item per numbered input utterance.
+- `originalSentence`: verbatim copy of that numbered input utterance; keep original wording and hesitation words intact, and do not rewrite, trim, or split one numbered input into multiple items.
+- `suggestion`: required non-empty full natural rewrite for that numbered input utterance; keep meaning and spoken tone.
 - `errors`: required non-empty; one entry per distinct fix; never repeat the same fix under multiple `pointId`s.
 - `point`: `wrong fragment → correction（简短中文原因）`; fragment only (not whole sentence); one reason in Simplified Chinese (preferably ≤ 25 chars); must include a correction.
 - Whole-sentence polish belongs in `suggestion` only — never as a single `point`.

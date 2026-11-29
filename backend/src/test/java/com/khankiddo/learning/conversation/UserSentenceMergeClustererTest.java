@@ -179,10 +179,10 @@ class UserSentenceMergeClustererTest {
 
         Plan unfinished = cluster(List.of(
                 user("We are going to"),
-                assistant("Go ahead?"),
+                assistant("Go ahead!"),
                 user("visit the local market.")));
         assertThat(unfinished.candidates()).hasSize(1);
-        assertThat(unfinished.candidates().get(0).shortAssistantGaps()).containsExactly(List.of("Go ahead?"));
+        assertThat(unfinished.candidates().get(0).shortAssistantGaps()).containsExactly(List.of("Go ahead!"));
 
         Plan ellipsis = cluster(List.of(
                 user("I think..."),
@@ -193,11 +193,38 @@ class UserSentenceMergeClustererTest {
 
         Plan apples = cluster(List.of(
                 user("I like apples"),
-                assistant("Go ahead?"),
+                assistant("Go ahead!"),
                 user("and oranges.")));
         assertThat(apples.candidates()).hasSize(1);
         assertThat(apples.candidates().get(0).sentences()).extracting(sentence -> sentence.text())
                 .containsExactly("I like apples", "and oranges.");
+    }
+
+    @Test
+    void shortAssistantWithQuestionOrQuotesHardBreaksCluster() {
+        Plan asciiQuestion = cluster(List.of(
+                user("They need more people"),
+                assistant("Do you mean workers?"),
+                user("yes, at the shop.")));
+        assertThat(asciiQuestion.candidates()).isEmpty();
+
+        Plan chineseQuestion = cluster(List.of(
+                user("We are going to"),
+                assistant("真的吗？"),
+                user("visit the local market.")));
+        assertThat(chineseQuestion.candidates()).isEmpty();
+
+        Plan asciiQuotes = cluster(List.of(
+                user("It is on its last legs"),
+                assistant("Yeah, exactly. \"On its last legs.\" Good."),
+                user("so we need a new one.")));
+        assertThat(asciiQuotes.candidates()).isEmpty();
+
+        Plan smartQuotes = cluster(List.of(
+                user("I want to say"),
+                assistant("Try “break a leg”."),
+                user("before the show.")));
+        assertThat(smartQuotes.candidates()).isEmpty();
     }
 
     @Test

@@ -5,6 +5,8 @@ import com.khankiddo.learning.ai.conversation.model.GrammarErrorDto;
 import com.khankiddo.learning.ai.conversation.model.GrammarSentenceItemDto;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.config.LlmModelProperties;
+import com.khankiddo.learning.config.PerformanceScoringProperties;
+import com.khankiddo.learning.dto.conversation.AnalysisItemDto;
 import com.khankiddo.learning.dto.conversation.ConversationAnalysisRequest;
 import com.khankiddo.learning.dto.conversation.ConversationAnalysisResultDto;
 import com.khankiddo.learning.dto.conversation.EducationalSummaryDto;
@@ -78,6 +80,7 @@ class ConversationAnalysisPipelineTest {
     @BeforeEach
     void setUp() {
         ConversationAnalysisProperties properties = new ConversationAnalysisProperties();
+        PerformanceScoringProperties performanceScoringProperties = new PerformanceScoringProperties();
         PointDictionary pointDictionary = PointDictionary.loadFromClasspath(DICTIONARY_CLASSPATH);
         pipeline = new ConversationAnalysisPipeline(
                 separationCoordinator,
@@ -87,6 +90,7 @@ class ConversationAnalysisPipelineTest {
                 modelCatalog,
                 promptLoader,
                 properties,
+                performanceScoringProperties,
                 summaryParser,
                 grammarSystemPromptComposer,
                 grammarUserPromptBuilder,
@@ -124,32 +128,56 @@ class ConversationAnalysisPipelineTest {
     }
 
     @Test
-    void shell191_englishPracticeCountFloorsAtCleanedErrorItemsWhenStage2Splits() {
-        List<String> userSentences = List.of("This is a example bundle of three splits.");
+    void rebindsAndMergesSplitStage2ItemsSharingSameSentenceIndex() {
+        List<String> userSentences = List.of("This is a example with two error.");
         ConversationAnalysisResultDto result = run(userSentences, List.of(
-                errorItem("This is a example one."),
-                errorItem("This is a example two."),
-                errorItem("This is a example three.")));
+                errorItem(1, "rewritten first half", "ARTICLE_A_AN", "a example → an example（冠词）"),
+                errorItem(1, "rewritten second half", "PLURAL_COUNTABLE", "two error → two errors（复数）")));
 
         assertThat(result.getAnalysisResults())
                 .containsEntry("totalSentences", 1)
-                .containsEntry("englishPracticeCount", 3);
-        assertThat((List<?>) result.getAnalysisResults().get("items")).hasSize(3);
-        verify(summaryParser).defaultReport(any(), eq(1), eq(3), eq(0));
+                .containsEntry("englishPracticeCount", 1);
+        @SuppressWarnings("unchecked")
+        List<AnalysisItemDto> items = (List<AnalysisItemDto>) result.getAnalysisResults().get("items");
+        assertThat(items).hasSize(1);
+        assertThat(items.get(0).getOriginalSentence()).isEqualTo("This is a example with two error.");
+        assertThat(items.get(0).getErrors()).hasSize(2);
+        verify(summaryParser).defaultReport(any(), eq(1), eq(1), eq(0));
     }
 
     @Test
-    void englishPracticeCountStaysOnUserSentencesWhenCleanedItemsAreFewer() {
+    void englishPracticeCountExcludesUltraShortRepliesWhileTotalSentencesKeepsAllUserSentences() {
         List<String> userSentences = List.of(
+                "Yeah.",
+                "oh-oh",
+                "We?",
+                "Negotiate",
                 "This is a example one.",
                 "This sentence is already long enough.");
         ConversationAnalysisResultDto result = run(userSentences, List.of(
-                errorItem("This is a example one.")));
+                errorItem(5, "This is a example one.", "ARTICLE_A_AN", "a example → an example（冠词）")));
 
         assertThat(result.getAnalysisResults())
-                .containsEntry("totalSentences", 2)
+                .containsEntry("totalSentences", 6)
                 .containsEntry("englishPracticeCount", 2);
-        verify(summaryParser).defaultReport(any(), eq(2), eq(2), eq(0));
+        verify(summaryParser).defaultReport(any(), eq(6), eq(2), eq(0));
+    }
+
+    @Test
+    void englishPracticeCountFloorsAtCleanedErrorItemsWhenShortSentencesHaveErrors() {
+        List<String> userSentences = List.of(
+                "a example",
+                "two error",
+                "Yeah.");
+        ConversationAnalysisResultDto result = run(userSentences, List.of(
+                errorItem(1, "a example", "ARTICLE_A_AN", "a example → an example（冠词）"),
+                errorItem(2, "two error", "PLURAL_COUNTABLE", "two error → two errors（复数）")));
+
+        assertThat(result.getAnalysisResults())
+                .containsEntry("totalSentences", 3)
+                .containsEntry("englishPracticeCount", 2);
+        assertThat((List<?>) result.getAnalysisResults().get("items")).hasSize(2);
+        verify(summaryParser).defaultReport(any(), eq(3), eq(2), eq(0));
     }
 
     private ConversationAnalysisResultDto run(
@@ -168,13 +196,18 @@ class ConversationAnalysisPipelineTest {
         });
     }
 
-    private static GrammarSentenceItemDto errorItem(String sentence) {
+    private static GrammarSentenceItemDto errorItem(
+            Integer sentenceIndex,
+            String sentence,
+            String pointId,
+            String point) {
         return GrammarSentenceItemDto.builder()
+                .sentenceIndex(sentenceIndex)
                 .originalSentence(sentence)
                 .suggestion("fixed " + sentence)
                 .errors(new ArrayList<>(List.of(GrammarErrorDto.builder()
-                        .pointId("ARTICLE_A_AN")
-                        .point("a example → an example（元音音素开头用 an）")
+                        .pointId(pointId)
+                        .point(point)
                         .build())))
                 .build();
     }

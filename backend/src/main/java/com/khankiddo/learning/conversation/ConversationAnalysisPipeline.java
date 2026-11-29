@@ -2,6 +2,8 @@ package com.khankiddo.learning.conversation;
 
 import com.khankiddo.learning.ai.conversation.model.*;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
+import com.khankiddo.learning.config.PerformanceScoringProperties;
+import com.khankiddo.learning.conversation.scoring.PerformanceScoringInput;
 import com.khankiddo.learning.dto.conversation.*;
 import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.knowledge.HabitCardScorer;
@@ -50,6 +52,7 @@ public class ConversationAnalysisPipeline {
     private final LlmModelCatalog modelCatalog;
     private final PromptLoader promptLoader;
     private final ConversationAnalysisProperties properties;
+    private final PerformanceScoringProperties performanceScoringProperties;
     private final EducationalSummaryParser summaryParser;
     private final GrammarSystemPromptComposer grammarSystemPromptComposer;
     private final GrammarAnalysisUserPromptBuilder grammarUserPromptBuilder;
@@ -104,9 +107,10 @@ public class ConversationAnalysisPipeline {
             int cleanedErrorItemCount = grammar == null || CollectionUtils.isEmpty(grammar.getItems())
                     ? 0
                     : grammar.getItems().size();
-            int englishPracticeCount = Math.max(
-                    Math.max(1, userCount - routed.chineseCount()),
-                    cleanedErrorItemCount);
+            int englishPracticeCount = PerformanceScoringInput.effectiveScoringDenominator(
+                    routed.englishSentences(),
+                    cleanedErrorItemCount,
+                    performanceScoringProperties.getMinEffectiveSentenceWords());
             SummaryOutcome summaryOutcome = buildEducationalSummary(
                     grammar,
                     userCount,
@@ -248,7 +252,9 @@ public class ConversationAnalysisPipeline {
         } else {
             log.info("Stage2 grammar analysis mode=chat, sentences={}", englishSentences.size());
             String userPrompt = grammarUserPromptBuilder.buildFromUserSentences(englishSentences);
-            grammar = grammarAnalysisHelper.analyzeGrammar(systemPrompt, userPrompt, model, onProgress);
+            grammar = GrammarSentenceRebinder.rebind(
+                    grammarAnalysisHelper.analyzeGrammar(systemPrompt, userPrompt, model, onProgress),
+                    englishSentences);
         }
         if (grammar == null) {
             grammar = GrammarAnalysisResult.builder().build();

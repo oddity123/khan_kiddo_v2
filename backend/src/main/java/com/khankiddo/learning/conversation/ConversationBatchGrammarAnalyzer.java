@@ -191,8 +191,10 @@ public class ConversationBatchGrammarAnalyzer {
             log.info("分批语法分析开始 analysisId={}, batchNum={}/{}, attempt={}, sentences={}",
                     analysisId, batchNum, totalBatches, attempt, batchSentences.size());
             String userPrompt = userPromptBuilder.buildFromUserSentences(batchSentences);
-            GrammarAnalysisResult result = grammarAnalysisHelper.analyzeGrammar(
-                    systemPrompt, userPrompt, model, batchNum, totalBatches, batchProgress);
+            GrammarAnalysisResult result = GrammarSentenceRebinder.rebind(
+                    grammarAnalysisHelper.analyzeGrammar(
+                            systemPrompt, userPrompt, model, batchNum, totalBatches, batchProgress),
+                    batchSentences);
             orderedResults.set(index, result);
             lastErrors[index] = null;
             int done = completedCount.incrementAndGet();

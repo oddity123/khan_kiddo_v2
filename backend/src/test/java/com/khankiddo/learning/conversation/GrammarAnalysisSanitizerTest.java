@@ -461,6 +461,41 @@ class GrammarAnalysisSanitizerTest {
     }
 
     @Test
+    void dropsSelfCorrection_whenSeparatedBySpokenFillers() {
+        GrammarAnalysisResult grammar = result(
+                item("I must uh um to mm to go I must uh go.",
+                        "I must go.",
+                        error("AUX_MODAL_BASE", "must to go → must go（情态动词后不加 to）"),
+                        error("AUX_MODAL_BASE", "to mm to go → go（带填充词与重复重启）")),
+                item("It have uh um it has a book.",
+                        "It has a book.",
+                        error("SVA_THIRD_PERSON", "It have → It has（隔着 uh um 立刻自修）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void keepsRealError_whenSentenceContainsSpokenFillersWithoutSelfCorrection() {
+        GrammarAnalysisResult grammar = result(
+                item("I want to uh go there yesterday.",
+                        "I wanted to go there yesterday.",
+                        error("PAST_SIMPLE_DONE", "want to → wanted to（过去时）")),
+                item("She uh go to school every day.",
+                        "She goes to school every day.",
+                        error("SVA_THIRD_PERSON", "go → goes（第三人称单数）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(2);
+        assertThat(cleaned.getItems().get(0).getErrors()).extracting(GrammarErrorDto::getPointId)
+                .containsExactly("PAST_SIMPLE_DONE");
+        assertThat(cleaned.getItems().get(1).getErrors()).extracting(GrammarErrorDto::getPointId)
+                .containsExactly("SVA_THIRD_PERSON");
+    }
+
+    @Test
     void shell191_keepsDistantRepeatAndInWordFragment() {
         GrammarAnalysisResult grammar = result(
                 item("Theirs is useful in team sports but their is only a determiner.",

@@ -6,6 +6,11 @@
       "items": {
         "type": "object",
         "properties": {
+          "sentenceIndex": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "1-based index matching the numbered input utterance"
+          },
           "originalSentence": {
             "type": "string"
           },
@@ -75,6 +80,7 @@
           }
         },
         "required": [
+          "sentenceIndex",
           "originalSentence",
           "suggestion",
           "errors"

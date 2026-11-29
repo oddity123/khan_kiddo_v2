@@ -172,6 +172,51 @@ class WeightedNaturalnessPerformanceScorerTest {
         System.out.printf("denseNonFatal=%d light=%d diff=%d%n", denseNonFatal, light, light - denseNonFatal);
     }
 
+    @Test
+    void effectiveScoringDenominator_excludesUltraShortRepliesAndFloorsAtErrorsOrOne() {
+        List<String> mixed = List.of(
+                "Yeah.",
+                "oh-oh",
+                "We?",
+                "Negotiate",
+                "I don't",
+                "I went home.",
+                "She likes reading books every day.");
+
+        assertThat(PerformanceScoringInput.countEffectiveSentences(mixed, 3)).isEqualTo(2);
+        assertThat(PerformanceScoringInput.effectiveScoringDenominator(mixed, 1, 3)).isEqualTo(2);
+        assertThat(PerformanceScoringInput.effectiveScoringDenominator(mixed, 4, 3)).isEqualTo(4);
+
+        List<String> allShort = List.of("Yeah.", "OK.", "oh-oh");
+        assertThat(PerformanceScoringInput.countEffectiveSentences(allShort, 3)).isZero();
+        assertThat(PerformanceScoringInput.effectiveScoringDenominator(allShort, 0, 3)).isEqualTo(1);
+        assertThat(PerformanceScoringInput.effectiveScoringDenominator(allShort, 2, 3)).isEqualTo(2);
+    }
+
+    @Test
+    void mixingShortRepliesDoesNotDiluteHeavyErrorScoreWhenUsingEffectiveDenominator() {
+        PerformanceScoringInput heavy = heavyQueue();
+        List<String> sentencesWithShortNoise = new ArrayList<>();
+        for (int i = 0; i < 27; i++) {
+            sentencesWithShortNoise.add("I think this sentence has enough words.");
+        }
+        for (int i = 0; i < 25; i++) {
+            sentencesWithShortNoise.add(i % 2 == 0 ? "Yeah." : "oh-oh");
+        }
+
+        int effectiveDenominator = PerformanceScoringInput.effectiveScoringDenominator(
+                sentencesWithShortNoise, heavy.sentencesWithErrors().size(), 3);
+        int scoreWithoutNoise = scorer.score(heavy).overall();
+        int scoreWithFilteredNoise = scorer.score(
+                new PerformanceScoringInput(effectiveDenominator, heavy.sentencesWithErrors())).overall();
+        int dilutedScoreIfUnfiltered = scorer.score(
+                new PerformanceScoringInput(sentencesWithShortNoise.size(), heavy.sentencesWithErrors())).overall();
+
+        assertThat(effectiveDenominator).isEqualTo(27);
+        assertThat(scoreWithFilteredNoise).isEqualTo(scoreWithoutNoise);
+        assertThat(dilutedScoreIfUnfiltered).isGreaterThan(scoreWithFilteredNoise);
+    }
+
     /** ~17 句 / 13 错轻错形态（搭配占比适中，不以 6 条 COLLOCATION 主导） */
     private static PerformanceScoringInput lightQueue() {
         List<PerformanceScoringInput.SentenceErrors> sentences = new ArrayList<>();
