@@ -8,14 +8,18 @@ import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * 跨通道打分：语法家族 / 流利度策略 / 词汇缺口竞争 Top1-3「本次最该改的说话习惯」。
+ * 跨通道打分：语法家族 / 流利度策略 / 补位池竞争 Top1-3「本次最该改的说话习惯」。
  * 中文表达走独立知识卡通道，不参与本打分器。
- * 算法锁定见 docs/achieved/conversation-analysis-action-cards/2026-08-01-design.md §4。
+ * 权重与进榜策略（{@link CardPolicy}：{@code normal} / {@code channel} / {@code backfill} / {@code rare}）
+ * 全部以 {@code point-dictionary-v1.json} 为唯一真源，不在本类叠加外部补丁乘数或硬编码 pointId。
  */
 public class HabitCardScorer {
 
@@ -23,6 +27,7 @@ public class HabitCardScorer {
     private static final int MIN_HIT_COUNT = 2;
     private static final int MAX_EXAMPLES = 5;
     private static final int MAX_ACTION_CARDS = 3;
+    private static final int MAX_CARDS_PER_CHANNEL_POLICY = 1;
     private static final double DEFAULT_RULE_FIXABILITY = 0.5;
     private static final double DEFAULT_SEVERITY_WEIGHT = 2.0;
 
@@ -36,7 +41,8 @@ public class HabitCardScorer {
         List<ResolvedHit> allHits = resolveHits(input);
 
         List<FamilyDistributionDto> familyDistribution = buildFamilyDistribution(allHits);
-        List<ActionCardDto> actionCards = buildActionCards(groupCandidates(allHits));
+        CandidatePools pools = groupCandidates(allHits);
+        List<ActionCardDto> actionCards = buildActionCards(pools);
         ActionCardDto topHabit = actionCards.isEmpty() ? null : actionCards.get(0);
 
         return new HabitScoreResult(topHabit, actionCards, familyDistribution);
@@ -82,16 +88,24 @@ public class HabitCardScorer {
         return distribution;
     }
 
-    private Map<String, List<ResolvedHit>> groupCandidates(List<ResolvedHit> allHits) {
-        Map<String, List<ResolvedHit>> groups = new LinkedHashMap<>();
+    private CandidatePools groupCandidates(List<ResolvedHit> allHits) {
+        Map<String, List<ResolvedHit>> primaryGroups = new LinkedHashMap<>();
+        Map<String, List<ResolvedHit>> backfillGroups = new LinkedHashMap<>();
+
         for (ResolvedHit hit : allHits) {
             PointDefinition point = hit.point();
-            if (point.cardPolicy() == CardPolicy.RARE) {
+            CardPolicy policy = point.cardPolicy();
+            if (policy == CardPolicy.RARE) {
                 continue;
             }
-            groups.computeIfAbsent(habitKey(point), key -> new ArrayList<>()).add(hit);
+            String key = habitKey(point);
+            if (policy == CardPolicy.BACKFILL) {
+                backfillGroups.computeIfAbsent(key, k -> new ArrayList<>()).add(hit);
+            } else {
+                primaryGroups.computeIfAbsent(key, k -> new ArrayList<>()).add(hit);
+            }
         }
-        return groups;
+        return new CandidatePools(primaryGroups, backfillGroups);
     }
 
     private String habitKey(PointDefinition point) {
@@ -102,39 +116,79 @@ public class HabitCardScorer {
         };
     }
 
-    private List<ActionCardDto> buildActionCards(Map<String, List<ResolvedHit>> groups) {
-        List<ActionCardDto> candidates = new ArrayList<>();
-        for (Map.Entry<String, List<ResolvedHit>> entry : groups.entrySet()) {
-            if (entry.getValue().size() < MIN_HIT_COUNT) {
-                continue;
+    private List<ActionCardDto> buildActionCards(CandidatePools pools) {
+        List<ActionCardDto> primaryCandidates = buildCandidatesFromGroups(pools.primaryGroups());
+        List<ActionCardDto> backfillCandidates = buildCandidatesFromGroups(pools.backfillGroups());
+
+        Comparator<ActionCardDto> byScoreDesc = Comparator.comparingDouble(ActionCardDto::getScore).reversed();
+        primaryCandidates.sort(byScoreDesc);
+        backfillCandidates.sort(byScoreDesc);
+
+        List<ActionCardDto> selected = new ArrayList<>();
+        Map<PointChannel, Integer> channelPolicyPicked = new EnumMap<>(PointChannel.class);
+        Set<String> coveredFamilyIds = new HashSet<>();
+
+        for (ActionCardDto candidate : primaryCandidates) {
+            if (selected.size() >= MAX_ACTION_CARDS) {
+                break;
             }
-            candidates.add(buildCard(entry.getKey(), entry.getValue()));
+            if (candidate.getCardPolicy() == CardPolicy.CHANNEL) {
+                int picked = channelPolicyPicked.getOrDefault(candidate.getChannel(), 0);
+                if (picked >= MAX_CARDS_PER_CHANNEL_POLICY) {
+                    continue;
+                }
+                channelPolicyPicked.put(candidate.getChannel(), picked + 1);
+            }
+            selected.add(candidate);
+            coveredFamilyIds.add(dictionary.require(candidate.getPointId()).familyId());
         }
 
-        candidates.sort(Comparator.comparingDouble(ActionCardDto::getScore).reversed());
+        if (selected.size() < MAX_ACTION_CARDS) {
+            for (ActionCardDto candidate : backfillCandidates) {
+                if (selected.size() >= MAX_ACTION_CARDS) {
+                    break;
+                }
+                String familyId = dictionary.require(candidate.getPointId()).familyId();
+                if (coveredFamilyIds.contains(familyId)) {
+                    continue;
+                }
+                selected.add(candidate);
+                coveredFamilyIds.add(familyId);
+            }
+        }
 
-        List<ActionCardDto> top = candidates.size() > MAX_ACTION_CARDS
-                ? new ArrayList<>(candidates.subList(0, MAX_ACTION_CARDS))
-                : candidates;
-
-        for (int i = 0; i < top.size(); i++) {
-            ActionCardDto card = top.get(i);
+        for (int i = 0; i < selected.size(); i++) {
+            ActionCardDto card = selected.get(i);
             card.setRank(i + 1);
             if (card.getRank() == 1) {
                 card.setHeadlineZh(HEADLINE_PREFIX + card.getHeadlineZh());
             }
         }
-        return top;
+        return selected;
+    }
+
+    private List<ActionCardDto> buildCandidatesFromGroups(Map<String, List<ResolvedHit>> groups) {
+        List<ActionCardDto> candidates = new ArrayList<>();
+        for (Map.Entry<String, List<ResolvedHit>> entry : groups.entrySet()) {
+            List<ResolvedHit> hits = entry.getValue();
+            if (distinctSentenceCount(hits) < MIN_HIT_COUNT) {
+                continue;
+            }
+            candidates.add(buildCard(entry.getKey(), hits));
+        }
+        return candidates;
     }
 
     private ActionCardDto buildCard(String habitKey, List<ResolvedHit> hits) {
+        List<ResolvedHit> scoringHits = dedupeHitsBySentenceForScoring(hits);
+
         Map<String, Double> scoreByPoint = new LinkedHashMap<>();
         Map<String, Integer> countByPoint = new LinkedHashMap<>();
         double totalScore = 0.0;
 
-        for (ResolvedHit hit : hits) {
+        for (ResolvedHit hit : scoringHits) {
             PointDefinition point = hit.point();
-            double contribution = severityWeight(hit.errorLevel()) * point.impactWeight() * fixabilityPrime(point);
+            double contribution = contributionOf(hit);
             totalScore += contribution;
             scoreByPoint.merge(point.pointId(), contribution, Double::sum);
             countByPoint.merge(point.pointId(), 1, Integer::sum);
@@ -146,18 +200,7 @@ public class HabitCardScorer {
         CardCopy copy = resolveCardCopy(tipPoint);
 
         List<ResolvedHit> orderedHits = orderHitsForDisplay(hits, tipPointId);
-        List<ActionCardDto.ExampleDto> examples = new ArrayList<>();
-        for (ResolvedHit hit : orderedHits) {
-            if (examples.size() >= MAX_EXAMPLES) {
-                break;
-            }
-            examples.add(ActionCardDto.ExampleDto.builder()
-                    .sentenceId(hit.sentenceId())
-                    .originalSentence(hit.originalSentence())
-                    .errorPoint(hit.errorPoint())
-                    .suggestion(hit.suggestion())
-                    .build());
-        }
+        List<ActionCardDto.ExampleDto> examples = buildExamples(orderedHits);
 
         List<ActionCardDto.SiblingPointDto> siblingPoints = null;
         if (tipPoint.habitUnit() == HabitUnit.FAMILY) {
@@ -191,13 +234,84 @@ public class HabitCardScorer {
                 .headlineZh(copy.headlineZh())
                 .titleZh(copy.titleZh())
                 .whyZh(copy.whyZh())
-                .errorCount(hits.size())
+                .errorCount(scoringHits.size())
                 .score(totalScore)
                 .examples(examples)
                 .siblingPoints(siblingPoints)
                 .actionHintZh(resolveActionHintZh(tipPoint))
                 .practicePrompt(practicePrompt)
                 .build();
+    }
+
+    private double contributionOf(ResolvedHit hit) {
+        PointDefinition point = hit.point();
+        return severityWeight(hit.errorLevel()) * point.impactWeight() * fixabilityPrime(point);
+    }
+
+    private static int distinctSentenceCount(List<ResolvedHit> hits) {
+        if (CollectionUtils.isEmpty(hits)) {
+            return 0;
+        }
+        Set<String> seenSentenceIds = new HashSet<>();
+        int count = 0;
+        for (ResolvedHit hit : hits) {
+            if (StringUtils.hasText(hit.sentenceId())) {
+                if (seenSentenceIds.add(hit.sentenceId().trim())) {
+                    count++;
+                }
+            } else {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 同句内同一 habitKey 按句去重计分：同一非空 {@code sentenceId} 仅保留单条贡献分最高者
+     * （同分优先非兜底细叶子）；{@code sentenceId} 为空的命中按独立条目保留。
+     */
+    private List<ResolvedHit> dedupeHitsBySentenceForScoring(List<ResolvedHit> hits) {
+        Map<String, ResolvedHit> bestByBucket = new LinkedHashMap<>();
+        int unnamedIdx = 0;
+        for (ResolvedHit hit : hits) {
+            String bucket = StringUtils.hasText(hit.sentenceId())
+                    ? "s:" + hit.sentenceId().trim()
+                    : "u:" + (unnamedIdx++);
+            ResolvedHit existing = bestByBucket.get(bucket);
+            if (existing == null || isBetterScoringHit(hit, existing)) {
+                bestByBucket.put(bucket, hit);
+            }
+        }
+        return new ArrayList<>(bestByBucket.values());
+    }
+
+    private boolean isBetterScoringHit(ResolvedHit candidate, ResolvedHit current) {
+        double candidateScore = contributionOf(candidate);
+        double currentScore = contributionOf(current);
+        if (Double.compare(candidateScore, currentScore) != 0) {
+            return candidateScore > currentScore;
+        }
+        return !isCatchAllLeaf(candidate.point()) && isCatchAllLeaf(current.point());
+    }
+
+    private static List<ActionCardDto.ExampleDto> buildExamples(List<ResolvedHit> orderedHits) {
+        List<ActionCardDto.ExampleDto> examples = new ArrayList<>();
+        Set<String> seenSentenceIds = new HashSet<>();
+        for (ResolvedHit hit : orderedHits) {
+            if (examples.size() >= MAX_EXAMPLES) {
+                break;
+            }
+            if (StringUtils.hasText(hit.sentenceId()) && !seenSentenceIds.add(hit.sentenceId().trim())) {
+                continue;
+            }
+            examples.add(ActionCardDto.ExampleDto.builder()
+                    .sentenceId(hit.sentenceId())
+                    .originalSentence(hit.originalSentence())
+                    .errorPoint(hit.errorPoint())
+                    .suggestion(hit.suggestion())
+                    .build());
+        }
+        return examples;
     }
 
     /**
@@ -290,6 +404,12 @@ public class HabitCardScorer {
         }
         tipFirst.addAll(rest);
         return tipFirst;
+    }
+
+    private record CandidatePools(
+            Map<String, List<ResolvedHit>> primaryGroups,
+            Map<String, List<ResolvedHit>> backfillGroups
+    ) {
     }
 
     private record CardCopy(String headlineZh, String titleZh, String whyZh) {

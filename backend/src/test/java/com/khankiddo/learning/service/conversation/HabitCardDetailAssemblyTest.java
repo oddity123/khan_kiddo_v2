@@ -36,7 +36,7 @@ class HabitCardDetailAssemblyTest {
     void allRowsWithPointId_producesTopHabitAndActionCards() {
         List<ConversationAnalysisItem> rows = List.of(
                 row(1L, "ARTICLE_A_AN", "a apple", "an apple"),
-                row(1L, "ARTICLE_A_AN", "a hour", "an hour")
+                row(2L, "ARTICLE_A_AN", "a hour", "an hour")
         );
 
         HabitCardScorer.HabitScoreResult result = service.buildHabitScoreResult(rows);
@@ -86,7 +86,7 @@ class HabitCardDetailAssemblyTest {
     void chineseExpressionsDoNotEnterActionCards() {
         List<ConversationAnalysisItem> rows = List.of(
                 row(1L, "ARTICLE_A_AN", "a apple", "an apple"),
-                row(1L, "ARTICLE_A_AN", "a hour", "an hour")
+                row(2L, "ARTICLE_A_AN", "a hour", "an hour")
         );
         // 中文表达仍可存在于 summary，但不再传入 scorer；此处仅验证 grammar 决定 Top
         List<ChineseExpressionDto> ignored = List.of(

@@ -6,16 +6,18 @@ app:
     min-score: 45
     max-score: 98
     # penalty = density-multiplier * (1 - exp(-density-decay * weightedDensity))
-    density-decay: 0.22
-    density-multiplier: 34
+    # 区分度主要靠密度曲线；severe 仅作 FATAL 轻量加成，避免稀疏 FATAL 断崖
+    # 目标：0 错=98；轻错≈87–91；中等≈80–85；重错≈65–73（轻重差 ≥ 15）
+    density-decay: 0.45
+    density-multiplier: 46
     # 密度/占比分母平滑：effectiveSentences = totalSentences + k，缓解极短对话过度扣分
     density-smoothing-k: 2.0
     # 单句加权扣分上限，避免一句多错过度拉低分数
     max-weighted-penalty-per-sentence: 6.0
     # 含 FATAL 级错误句子的额外扣分系数（与字典 errorLevel 对齐）
-    severe-sentence-penalty: 4.0
+    severe-sentence-penalty: 12.0
     # 含自然度类错误句子的额外扣分系数（仅作用于 naturalness 维度）
-    naturalness-sentence-penalty: 5.0
+    naturalness-sentence-penalty: 8.0
     # 未知 scoreProfile 默认权重
     default-profile-weight: 1.0
 

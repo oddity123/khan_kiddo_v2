@@ -65,7 +65,6 @@ class GrammarAnalysisSanitizerTest {
 
         GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
 
-        // 该句唯一错误被剔除后，整条 item 也应移除
         assertThat(cleaned.getItems()).isEmpty();
     }
 
@@ -101,7 +100,20 @@ class GrammarAnalysisSanitizerTest {
     }
 
     @Test
-    void keepsError_whenPointHasNoArrow() {
+    void dropsPseudoError_whenPointHasNoArrow() {
+        GrammarAnalysisResult grammar = result(item(
+                "Some raw sentence.",
+                "Some suggestion.",
+                error("STRUCTURE_OTHER", "无法解析的说明文本")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void keepsNoArrow_whenPseudoErrorDropDisabled() {
+        properties.setSanitizerDropPseudoErrors(false);
         GrammarAnalysisResult grammar = result(item(
                 "Some raw sentence.",
                 "Some suggestion.",
@@ -110,14 +122,225 @@ class GrammarAnalysisSanitizerTest {
         GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
 
         assertThat(cleaned.getItems()).hasSize(1);
+        assertThat(cleaned.getItems().get(0).getErrors()).hasSize(1);
+    }
+
+    @Test
+    void dropsPseudoError_whenWrongEqualsCorrect() {
+        GrammarAnalysisResult grammar = result(item(
+                "I already said it correctly.",
+                "I already said it correctly.",
+                error("STRUCTURE_OTHER", "said it → said it（无需改动）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void dropsPseudoError_whenPointSaysNoChangeNeeded() {
+        GrammarAnalysisResult grammar = result(item(
+                "This sentence is fine already.",
+                "This sentence is fine already.",
+                error("STRUCTURE_OTHER", "fine → fine（用法正确，already correct）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void dropsFluencyStutter_wordRepeat() {
+        GrammarAnalysisResult grammar = result(item(
+                "I love the local local local food.",
+                "I love the local food.",
+                error("FLUENCY_REDUNDANCY", "local local local → local（口头重复）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void dropsFluencyStutter_phraseRepeat() {
+        GrammarAnalysisResult grammar = result(item(
+                "I just I just want to go.",
+                "I just want to go.",
+                error("FLUENCY_REDUNDANCY", "I just I just → I just（口头重复）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void dropsFluencyStutter_abaRestart() {
+        GrammarAnalysisResult grammar = result(item(
+                "It usually is usually busy.",
+                "It is usually busy.",
+                error("FLUENCY_REDUNDANCY", "usually is usually → usually is（口头卡顿）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void dropsFluencyStutter_withTrailingContextWord() {
+        GrammarAnalysisResult grammar = result(item(
+                "I read the the book yesterday.",
+                "I read the book yesterday.",
+                error("FLUENCY_REDUNDANCY", "the the book → the book（口头重复）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void dropsFluencyStutter_phraseRepeatWithTrailingContext() {
+        GrammarAnalysisResult grammar = result(item(
+                "I just I just want to go home.",
+                "I just want to go home.",
+                error("FLUENCY_REDUNDANCY", "I just I just want → I just want（口头重复）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void dropsFluencyStutter_andAndWithTrailingContext() {
+        GrammarAnalysisResult grammar = result(item(
+                "and and I went there.",
+                "And I went there.",
+                error("FLUENCY_REDUNDANCY", "and and I → and I（口头重复）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void dropsFluencyStutter_whenPointIdHasWhitespace() {
+        GrammarAnalysisResult grammar = result(item(
+                "taste taste is weird.",
+                "Taste is weird.",
+                error("  FLUENCY_REDUNDANCY  ", "taste taste → taste（口头重复）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void keepsSemanticRedundancy_notStutter() {
+        GrammarAnalysisResult grammar = result(item(
+                "Please repeat again the answer.",
+                "Please repeat the answer.",
+                error("FLUENCY_REDUNDANCY", "repeat again → repeat（语义叠词）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(1);
+        assertThat(cleaned.getItems().get(0).getErrors()).hasSize(1);
+    }
+
+    @Test
+    void keepsReturnBack_notStutter() {
+        GrammarAnalysisResult grammar = result(item(
+                "I will return back tomorrow.",
+                "I will return tomorrow.",
+                error("FLUENCY_REDUNDANCY", "return back → return（语义叠词）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(1);
+    }
+
+    @Test
+    void keepsStutter_whenStutterDropDisabled() {
+        properties.setSanitizerDropFluencyStutter(false);
+        GrammarAnalysisResult grammar = result(item(
+                "taste taste is weird.",
+                "Taste is weird.",
+                error("FLUENCY_REDUNDANCY", "taste taste → taste（口头重复）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(1);
+    }
+
+    @Test
+    void dropsShortFluencyFragment() {
+        GrammarAnalysisResult grammar = result(item(
+                "From",
+                "From there we continued.",
+                error("FLUENCY_INCOMPLETE", "From → From there（句子中断）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void dropsShortFluencyFragment_twoTokens() {
+        GrammarAnalysisResult grammar = result(item(
+                "B S",
+                "Business school.",
+                error("FLUENCY_INCOMPLETE", "B S → Business school（碎片）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void keepsRealIncompleteSentence_threeOrMoreWords() {
+        GrammarAnalysisResult grammar = result(item(
+                "We are going to",
+                "We are going to visit the market.",
+                error("FLUENCY_INCOMPLETE", "We are going to → We are going to visit the market（思路中断）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(1);
+        assertThat(cleaned.getItems().get(0).getErrors()).hasSize(1);
+    }
+
+    @Test
+    void keepsShortFragment_whenFragmentDropDisabled() {
+        properties.setSanitizerDropShortFluencyFragment(false);
+        GrammarAnalysisResult grammar = result(item(
+                "Follow-up.",
+                "Follow-up question.",
+                error("FLUENCY_INCOMPLETE", "Follow-up → Follow-up question（碎片）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(1);
+    }
+
+    @Test
+    void keepsFluencyIncomplete_whenOriginalSentenceBlank() {
+        // 空原句不做短碎片拦截（与 span 校验一致：无原文上下文时跳过）
+        GrammarAnalysisResult grammar = result(item(
+                "   ",
+                "We are going to visit the market.",
+                error("FLUENCY_INCOMPLETE", "We are going to → We are going to visit the market（思路中断）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(1);
+        assertThat(cleaned.getItems().get(0).getErrors()).hasSize(1);
     }
 
     @Test
     void replacesUnknownPointIdWithFallback() {
         GrammarAnalysisResult grammar = result(item(
-                "Some raw sentence.",
-                "Some suggestion.",
-                error("NOT_REAL", "无法解析的说明文本")));
+                "Some raw sentence here.",
+                "Some suggestion here.",
+                error("NOT_REAL", "raw → cleaned（未知知识点）")));
 
         GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
 
@@ -130,10 +353,10 @@ class GrammarAnalysisSanitizerTest {
     @Test
     void replacesBlankOrNullPointIdWithFallback() {
         GrammarAnalysisResult grammar = result(item(
-                "Some raw sentence.",
-                "Some suggestion.",
-                error("", "无法解析的说明文本"),
-                error(null, "无法解析的说明文本")));
+                "Some raw sentence here.",
+                "Some suggestion here.",
+                error("", "raw → cleaned（空白 pointId）"),
+                error(null, "sentence → fixed（空 pointId）")));
 
         GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
 

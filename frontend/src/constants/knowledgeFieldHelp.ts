@@ -16,7 +16,7 @@ export const KNOWLEDGE_POINT_FIELD_HELP: Record<string, string> = {
   familyId: '所属家族 ID，必须存在于 families 列表。',
   channel: '叶子所属通道，通常与家族 channel 一致。',
   cardKind: '卡片形态：grammar / fluency_strategy / lexical_upgrade / chinese_bypass。',
-  cardPolicy: 'normal 可进 Top3；rare 仅分类不占 Top；channel 为通道级习惯。',
+  cardPolicy: 'normal 主池竞争 Top3；channel 通道主池（单通道限 1 席）；backfill 补位池（主池不足 3 张时补入）；rare 仅分类不占 Top。',
   habitUnit: '本叶子的习惯分组键：family / leaf / channel。',
   impactWeight: '该叶子在习惯打分中的影响权重。',
   fixability: '可教性（0–1）；rule 通道使用，空则继承家族 fixability。',

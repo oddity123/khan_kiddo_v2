@@ -62,6 +62,18 @@ public class ConversationAnalysisProperties {
     /** 校验层：口语「先说错、紧接着改对」的自我修正剔除（如 It have It has） */
     private boolean sanitizerDropSelfCorrection = true;
 
+    /** 校验层：剔除伪错误（无箭头、wrong=correct、或含「无需修改」类措辞） */
+    private boolean sanitizerDropPseudoErrors = true;
+
+    /** 校验层：剔除 FLUENCY_REDUNDANCY/OTHER 中确定性口语卡顿重复（taste taste 等） */
+    private boolean sanitizerDropFluencyStutter = true;
+
+    /** 校验层：剔除 FLUENCY_INCOMPLETE/OTHER 中过短孤立碎片（词数低于阈值） */
+    private boolean sanitizerDropShortFluencyFragment = true;
+
+    /** 孤立流利度碎片的最小词数（归一化后 &lt; 此值则剔除） */
+    private int sanitizerFluencyMinWords = 3;
+
     /** 游客免登录可分析次数（按 guest Cookie，进程内计数） */
     private int guestFreeAnalyzeLimit = 3;
 

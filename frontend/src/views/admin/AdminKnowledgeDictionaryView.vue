@@ -128,6 +128,8 @@ function pointTitle(point: AdminPointLeafView) {
   }
   if (point.cardPolicy === 'rare') {
     tags.push('仅分类')
+  } else if (point.cardPolicy === 'backfill') {
+    tags.push('补位')
   }
   return tags.length ? `${point.pointId} · ${tags.join(' / ')}` : point.pointId
 }

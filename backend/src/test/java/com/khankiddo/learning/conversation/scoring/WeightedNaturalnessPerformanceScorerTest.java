@@ -6,6 +6,7 @@ import com.khankiddo.learning.knowledge.PointScoringSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,10 +22,7 @@ class WeightedNaturalnessPerformanceScorerTest {
 
     @BeforeEach
     void setUp() {
-        PerformanceScoringProperties properties = new PerformanceScoringProperties();
-        properties.setMinScore(45);
-        properties.setProfileWeights(defaultProfileWeights());
-        properties.setDimensions(defaultDimensions());
+        PerformanceScoringProperties properties = calibratedProperties();
         scorer = new WeightedNaturalnessPerformanceScorer(properties, DICTIONARY);
     }
 
@@ -114,17 +112,11 @@ class WeightedNaturalnessPerformanceScorerTest {
 
     @Test
     void shortConversation_isSmootherThanWithoutSmoothing() {
-        PerformanceScoringProperties smooth = new PerformanceScoringProperties();
-        smooth.setMinScore(45);
+        PerformanceScoringProperties smooth = calibratedProperties();
         smooth.setDensitySmoothingK(2.0);
-        smooth.setProfileWeights(defaultProfileWeights());
-        smooth.setDimensions(defaultDimensions());
 
-        PerformanceScoringProperties harsh = new PerformanceScoringProperties();
-        harsh.setMinScore(45);
+        PerformanceScoringProperties harsh = calibratedProperties();
         harsh.setDensitySmoothingK(0.0);
-        harsh.setProfileWeights(defaultProfileWeights());
-        harsh.setDimensions(defaultDimensions());
 
         PerformanceScoringInput input = new PerformanceScoringInput(
                 1,
@@ -136,21 +128,167 @@ class WeightedNaturalnessPerformanceScorerTest {
         assertThat(smoothScore).isGreaterThan(harshScore);
     }
 
+    /**
+     * doc.md 典型队列区分度：轻错 / 中错 / 重错应拉开，且 0 错仍为满分。
+     */
+    @Test
+    void typicalQueues_separateLightMediumHeavyScores() {
+        int zero = scorer.score(new PerformanceScoringInput(10, List.of())).overall();
+        int light = scorer.score(lightQueue()).overall();
+        int medium = scorer.score(mediumQueue()).overall();
+        int heavy = scorer.score(heavyQueue()).overall();
+
+        assertThat(zero).isEqualTo(98);
+        assertThat(light).isBetween(87, 91);
+        assertThat(medium).isBetween(80, 85);
+        assertThat(heavy).isBetween(65, 73);
+        assertThat(light - heavy).isGreaterThanOrEqualTo(15);
+        assertThat(light).isGreaterThan(medium);
+        assertThat(medium).isGreaterThan(heavy);
+
+        System.out.printf("score bands: zero=%d light=%d medium=%d heavy=%d diff(L-H)=%d%n",
+                zero, light, medium, heavy, light - heavy);
+    }
+
+    @Test
+    void sparseFatalOnly_doesNotCliffDiveOverall() {
+        // 10 句里仅 5 处 PAST_SIMPLE_DONE（无其他错）不应因 severe 断崖暴跌
+        List<PerformanceScoringInput.SentenceErrors> sentences = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("PAST_SIMPLE_DONE")));
+        }
+        int overall = scorer.score(new PerformanceScoringInput(10, sentences)).overall();
+        assertThat(overall).isGreaterThanOrEqualTo(84);
+        System.out.printf("sparseFatal overall=%d%n", overall);
+    }
+
+    @Test
+    void denseNonFatalHeavy_scoresClearlyBelowLight() {
+        // 高密度非 FATAL 重错场也能明显低于轻错场（区分度交给密度曲线）
+        int light = scorer.score(lightQueue()).overall();
+        int denseNonFatal = scorer.score(denseNonFatalHeavyQueue()).overall();
+        assertThat(denseNonFatal).isLessThan(light);
+        assertThat(light - denseNonFatal).isGreaterThanOrEqualTo(15);
+        System.out.printf("denseNonFatal=%d light=%d diff=%d%n", denseNonFatal, light, light - denseNonFatal);
+    }
+
+    /** ~17 句 / 13 错轻错形态（搭配占比适中，不以 6 条 COLLOCATION 主导） */
+    private static PerformanceScoringInput lightQueue() {
+        List<PerformanceScoringInput.SentenceErrors> sentences = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("COLLOCATION")));
+        }
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("LEXICAL_GAP")));
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("LEXICAL_GAP")));
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("PREP_FIXED")));
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("ARTICLE_GENERIC_ZERO")));
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("ARTICLE_FIRST_MENTION")));
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("ARTICLE_A_AN")));
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("PLURAL_COUNTABLE")));
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("FLUENCY_REDUNDANCY")));
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("WORD_FORM_POS")));
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("FEEL_ED_ADJ")));
+        return new PerformanceScoringInput(17, sentences);
+    }
+
+    /** ~17 句 / ~22 错（中等） */
+    private static PerformanceScoringInput mediumQueue() {
+        List<PerformanceScoringInput.SentenceErrors> sentences = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("LEXICAL_GAP")));
+        }
+        for (int i = 0; i < 3; i++) {
+            sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("FLUENCY_INCOMPLETE")));
+        }
+        for (int i = 0; i < 4; i++) {
+            sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("STRUCTURE_OTHER")));
+        }
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("SVA_THIRD_PERSON")));
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("SVA_THIRD_PERSON")));
+        for (int i = 0; i < 4; i++) {
+            sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("ARTICLE_GENERIC_ZERO")));
+        }
+        sentences.add(new PerformanceScoringInput.SentenceErrors(
+                List.of("FLUENCY_REDUNDANCY", "FLUENCY_REDUNDANCY")));
+        sentences.add(new PerformanceScoringInput.SentenceErrors(List.of("COLLOCATION")));
+        return new PerformanceScoringInput(17, sentences);
+    }
+
+    /** ~27 句 / ~80 错含多条 FATAL（shell#149 重错形态） */
+    private static PerformanceScoringInput heavyQueue() {
+        List<PerformanceScoringInput.SentenceErrors> sentences = new ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            sentences.add(new PerformanceScoringInput.SentenceErrors(List.of(
+                    "PAST_SIMPLE_DONE", "SVA_THIRD_PERSON", "WORD_FORM_POS", "COLLOCATION")));
+        }
+        for (int i = 0; i < 6; i++) {
+            sentences.add(new PerformanceScoringInput.SentenceErrors(List.of(
+                    "FLUENCY_INCOMPLETE", "FLUENCY_REDUNDANCY", "STRUCTURE_OTHER", "PREP_FIXED")));
+        }
+        for (int i = 0; i < 5; i++) {
+            sentences.add(new PerformanceScoringInput.SentenceErrors(List.of(
+                    "COLLOCATION", "WORD_FORM_POS", "FEEL_ED_ADJ", "ARTICLE_GENERIC_ZERO")));
+        }
+        return new PerformanceScoringInput(27, sentences);
+    }
+
+    /** 高密度非 FATAL 重错场（无 PAST_SIMPLE_DONE / SVA 等 FATAL） */
+    private static PerformanceScoringInput denseNonFatalHeavyQueue() {
+        List<PerformanceScoringInput.SentenceErrors> sentences = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            sentences.add(new PerformanceScoringInput.SentenceErrors(List.of(
+                    "COLLOCATION",
+                    "LEXICAL_GAP",
+                    "FLUENCY_INCOMPLETE",
+                    "ARTICLE_GENERIC_ZERO",
+                    "WORD_FORM_POS",
+                    "STRUCTURE_OTHER")));
+        }
+        return new PerformanceScoringInput(27, sentences);
+    }
+
+    /** 与 performance-scoring.yml / Properties 默认值对齐的单测配置。 */
+    private static PerformanceScoringProperties calibratedProperties() {
+        PerformanceScoringProperties properties = new PerformanceScoringProperties();
+        properties.setBaseScore(98);
+        properties.setMinScore(45);
+        properties.setMaxScore(98);
+        properties.setDensityDecay(0.45);
+        properties.setDensityMultiplier(46);
+        properties.setDensitySmoothingK(2.0);
+        properties.setMaxWeightedPenaltyPerSentence(6.0);
+        properties.setSevereSentencePenalty(12.0);
+        properties.setNaturalnessSentencePenalty(8.0);
+        properties.setDefaultProfileWeight(1.0);
+        properties.setProfileWeights(defaultProfileWeights());
+        properties.setDimensions(defaultDimensions());
+        return properties;
+    }
+
     private static Map<String, Double> defaultProfileWeights() {
         Map<String, Double> weights = new LinkedHashMap<>();
         weights.put("INCOMPLETE", 3.5);
         weights.put("COLLOCATION", 3.0);
         weights.put("STRUCTURE", 2.8);
         weights.put("WORD_CHOICE", 2.4);
+        weights.put("CLAUSE", 2.4);
         weights.put("TENSE", 2.2);
+        weights.put("AGREEMENT", 2.1);
+        weights.put("PREPOSITION", 1.9);
+        weights.put("WORD_FORM", 1.6);
+        weights.put("PRONOUN", 1.5);
         weights.put("ARTICLE", 1.2);
+        weights.put("PLURAL", 1.2);
+        weights.put("REDUNDANCY", 1.1);
         return weights;
     }
 
     private static Map<String, PerformanceScoringProperties.DimensionConfig> defaultDimensions() {
         Map<String, PerformanceScoringProperties.DimensionConfig> dims = new LinkedHashMap<>();
         dims.put("naturalness", dimension(0.40, List.of("COLLOCATION", "WORD_CHOICE", "REDUNDANCY")));
-        dims.put("accuracy", dimension(0.25, List.of("TENSE", "ARTICLE", "STRUCTURE")));
+        dims.put("accuracy", dimension(0.25, List.of(
+                "TENSE", "AGREEMENT", "PREPOSITION", "STRUCTURE", "CLAUSE",
+                "PLURAL", "ARTICLE", "PRONOUN", "WORD_FORM")));
         dims.put("fluency", dimension(0.20, List.of("INCOMPLETE", "REDUNDANCY")));
         dims.put("lexical", dimension(0.15, List.of("WORD_CHOICE", "COLLOCATION")));
         return dims;

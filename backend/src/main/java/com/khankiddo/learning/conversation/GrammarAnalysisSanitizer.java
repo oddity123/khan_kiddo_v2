@@ -13,22 +13,21 @@ import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.regex.Pattern;
+import java.util.Set;
 
 /**
  * 语法分析结果的确定性校验层（不调用 LLM）。
  *
- * <p>在 LLM 抽取之后、下游展示/统计/总结之前，用纯规则剔除两类高频噪声：
+ * <p>在 LLM 抽取之后、下游展示/统计/总结之前，用纯规则剔除高频噪声：
  * <ol>
- *   <li><b>span 子串校验</b>：错误点里「原文片段 → 正确写法」的原文片段必须真实出现在
- *       {@code originalSentence} 中，否则视为凭空捏造 / 与原句不对应而剔除（治 suggestion 与
- *       errors 脱节、部分假阳性）。</li>
- *   <li><b>自我修正过滤</b>：口语里「先说错、紧接着自己改对」（如 "It have It has"）属于
- *       口语不流利，不是语法错误，予以剔除。</li>
+ *   <li><b>span 子串校验</b>：错误点「原文片段 → 正确写法」的原文片段须出现在
+ *       {@code originalSentence} 中，否则剔除。</li>
+ *   <li><b>自我修正过滤</b>：口语「先说错、紧接着自己改对」予以剔除。</li>
+ *   <li><b>伪错误</b>：无箭头、wrong=correct、或含无需修改措辞。</li>
+ *   <li><b>口语卡顿重复</b>：{@code FLUENCY_REDUNDANCY}/{@code FLUENCY_OTHER} 的连续词/短语重复。</li>
+ *   <li><b>过短孤立碎片</b>：{@code FLUENCY_INCOMPLETE}/{@code FLUENCY_OTHER} 词数过短的碎片。</li>
  * </ol>
- * 所有比较均在归一化文本（小写、去标点、压缩空白，保留 CJK）上进行。行为可通过
- * {@link ConversationAnalysisProperties} 开关关闭以便回滚。
+ * 行为可通过 {@link ConversationAnalysisProperties} 开关关闭以便回滚。
  */
 @Slf4j
 @Component
@@ -38,7 +37,11 @@ public class GrammarAnalysisSanitizer {
     /** 归一化后原文片段至少这么长才做子串校验，避免对过短片段误杀。 */
     private static final int MIN_PROBE_LENGTH = 2;
 
-    private static final Pattern ELLIPSIS = Pattern.compile("\\.{2,}|…+");
+    private static final Set<String> STUTTER_POINT_IDS = Set.of(
+            "FLUENCY_REDUNDANCY", "FLUENCY_OTHER");
+
+    private static final Set<String> SHORT_FRAGMENT_POINT_IDS = Set.of(
+            "FLUENCY_INCOMPLETE", "FLUENCY_OTHER");
 
     private final ConversationAnalysisProperties properties;
     private final PointDictionary pointDictionary;
@@ -58,7 +61,7 @@ public class GrammarAnalysisSanitizer {
             if (item == null) {
                 continue;
             }
-            String normalizedOriginal = normalize(item.getOriginalSentence());
+            String normalizedOriginal = GrammarAnalysisSanitizerRules.normalize(item.getOriginalSentence());
             List<GrammarErrorDto> kept = new ArrayList<>();
             if (!CollectionUtils.isEmpty(item.getErrors())) {
                 for (GrammarErrorDto error : item.getErrors()) {
@@ -89,61 +92,51 @@ public class GrammarAnalysisSanitizer {
         if (error == null || !StringUtils.hasText(error.getPoint())) {
             return false;
         }
-        if (!StringUtils.hasText(normalizedOriginal)) {
-            return true;
-        }
-        ErrorPointSpanSupport.Span parsed = ErrorPointSpanSupport.parse(error.getPoint());
-        if (parsed == null) {
-            return true;
-        }
 
-        String wrongProbe = normalize(leadingSegment(parsed.wrong()));
-        if (properties.isSanitizerDropUnmatchedSpan()
-                && wrongProbe.length() >= MIN_PROBE_LENGTH
-                && !normalizedOriginal.contains(wrongProbe)) {
+        if (properties.isSanitizerDropPseudoErrors()
+                && GrammarAnalysisSanitizerRules.isPseudoError(error.getPoint())) {
             return false;
         }
 
-        if (properties.isSanitizerDropSelfCorrection()) {
-            String correctProbe = normalize(leadingSegment(parsed.correct()));
-            if (StringUtils.hasText(wrongProbe)
-                    && StringUtils.hasText(correctProbe)
-                    && !wrongProbe.equals(correctProbe)
-                    && normalizedOriginal.contains(wrongProbe + " " + correctProbe)) {
+        ErrorPointSpanSupport.Span parsed = ErrorPointSpanSupport.parse(error.getPoint());
+
+        if (StringUtils.hasText(normalizedOriginal) && parsed != null) {
+            String wrongProbe = GrammarAnalysisSanitizerRules.normalize(
+                    GrammarAnalysisSanitizerRules.leadingSegment(parsed.wrong()));
+            if (properties.isSanitizerDropUnmatchedSpan()
+                    && wrongProbe.length() >= MIN_PROBE_LENGTH
+                    && !normalizedOriginal.contains(wrongProbe)) {
                 return false;
             }
-        }
-        return true;
-    }
 
-    /** 取省略号（... / …）之前的引导片段，便于对含省略的长片段做校验。 */
-    private static String leadingSegment(String fragment) {
-        if (!StringUtils.hasText(fragment)) {
-            return "";
-        }
-        return ELLIPSIS.split(fragment, 2)[0].trim();
-    }
-
-    /** 归一化：小写、非字母数字/CJK 一律折叠为单个空格。 */
-    private static String normalize(String raw) {
-        if (!StringUtils.hasText(raw)) {
-            return "";
-        }
-        String lower = raw.toLowerCase(Locale.ROOT);
-        StringBuilder sb = new StringBuilder(lower.length());
-        boolean pendingSpace = false;
-        for (int i = 0; i < lower.length(); i++) {
-            char c = lower.charAt(i);
-            if (Character.isLetterOrDigit(c)) {
-                if (pendingSpace) {
-                    sb.append(' ');
-                    pendingSpace = false;
+            if (properties.isSanitizerDropSelfCorrection()) {
+                String correctProbe = GrammarAnalysisSanitizerRules.normalize(
+                        GrammarAnalysisSanitizerRules.leadingSegment(parsed.correct()));
+                if (StringUtils.hasText(wrongProbe)
+                        && StringUtils.hasText(correctProbe)
+                        && !wrongProbe.equals(correctProbe)
+                        && normalizedOriginal.contains(wrongProbe + " " + correctProbe)) {
+                    return false;
                 }
-                sb.append(c);
-            } else if (sb.length() > 0) {
-                pendingSpace = true;
             }
         }
-        return sb.toString();
+
+        String resolvedPointId = pointDictionary.resolveOrFallback(error.getPointId()).pointId();
+        if (properties.isSanitizerDropFluencyStutter()
+                && STUTTER_POINT_IDS.contains(resolvedPointId)
+                && parsed != null
+                && GrammarAnalysisSanitizerRules.isFluencyStutter(parsed.wrong(), parsed.correct())) {
+            return false;
+        }
+
+        if (properties.isSanitizerDropShortFluencyFragment()
+                && SHORT_FRAGMENT_POINT_IDS.contains(resolvedPointId)
+                && StringUtils.hasText(normalizedOriginal)
+                && GrammarAnalysisSanitizerRules.isShortFluencyFragment(
+                        normalizedOriginal, properties.getSanitizerFluencyMinWords())) {
+            return false;
+        }
+
+        return true;
     }
 }

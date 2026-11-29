@@ -240,7 +240,7 @@ export type PointChannel = 'rule' | 'fluency' | 'lexical' | 'chinese'
 export type CardKind = 'grammar' | 'fluency_strategy' | 'lexical_upgrade' | 'chinese_bypass'
 
 /** 与后端 knowledge.CardPolicy 一致，JSON 小写 */
-export type CardPolicy = 'normal' | 'rare' | 'channel'
+export type CardPolicy = 'normal' | 'channel' | 'backfill' | 'rare'
 
 export interface PracticePrompt {
     /** 本场第一条证据的原句 */

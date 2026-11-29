@@ -22,10 +22,13 @@ This is spoken English, not an essay. Apply a spoken-English bar, not a written-
 - Never invent errors to look thorough.
 
 ## Always IGNORE (speech-recognition artifacts, not errors)
-- Repeated words ("i i i"), fillers ("um", "uh", "you know", "like" as filler), ASR garbage, casing ("i" vs "I"), punctuation.
+- Fillers ("um", "uh", "you know", "like" as filler), ASR garbage, casing ("i" vs "I"), punctuation.
+- Oral stutters / immediate word or short-phrase repeats from hesitation or ASR (e.g. "taste taste", "local local local", "I just I just", "and and") — these are noise, not teachable points.
 
 ## What TO flag
-- Real grammar / word-form / structure errors; wrong word or collocation; unfinished sentences (not by ASR).
+- Real grammar / word-form / structure errors; wrong word or collocation.
+- Semantic redundancy / pleonasm (extra meaning-bearing word): e.g. "repeat again → repeat", "return back → return". Mark as `FLUENCY_REDUNDANCY`.
+- Clearly abandoned mid-clause thoughts (≥ ~3 content words, speaker trails off): e.g. "We are going to". Mark as `FLUENCY_INCOMPLETE`. Do not mark 1–2 word isolated scraps or ASR cutoffs ("From", "B S", "Follow-up.").
 - Utterances that contain any Chinese characters are routed elsewhere before Stage2; do not expect them in this input.
 
 ## Field rules
@@ -83,9 +86,9 @@ Each error must carry a `pointId` — the specific knowledge-point ID from the d
   - RELATIVE_NO_RESUMPTIVE：定语从句里 which/that 已经代替先行词，不要再加 it
   - PRONOUN_OTHER：代词与指代（其它）
 - FAM_FLUENCY（口语流利度，channel=fluency）
-  - FLUENCY_INCOMPLETE：句子说到一半就断了（非 ASR 造成）
-  - FLUENCY_REDUNDANCY：口头重复 / 语义叠词
-  - FLUENCY_OTHER：流利度（其它）
+  - FLUENCY_INCOMPLETE：说话人明显思路中断的半截从句/句子（非 ASR 截断、非 1–2 词孤立碎片）
+  - FLUENCY_REDUNDANCY：语义叠词 / 表达赘余（表意重复的多余词）；不含口语卡顿的词语直接重复
+  - FLUENCY_OTHER：流利度（其它）；仅当确认是流利度问题且上两项都不适用时使用
 - FAM_LEXICAL（词汇缺口，channel=lexical）
   - LEXICAL_GAP：一次性词汇缺口（想不起词 / 说错词），或固定搭配之外的一次性换词更自然
 

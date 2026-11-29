@@ -7,8 +7,9 @@ import org.springframework.util.StringUtils;
 public enum CardPolicy {
 
     NORMAL("normal"),
-    RARE("rare"),
-    CHANNEL("channel");
+    CHANNEL("channel"),
+    BACKFILL("backfill"),
+    RARE("rare");
 
     private final String jsonValue;
 
@@ -28,8 +29,9 @@ public enum CardPolicy {
         }
         return switch (value.trim().toLowerCase()) {
             case "normal" -> NORMAL;
-            case "rare" -> RARE;
             case "channel" -> CHANNEL;
+            case "backfill" -> BACKFILL;
+            case "rare" -> RARE;
             default -> throw new IllegalArgumentException("Unknown cardPolicy: " + value);
         };
     }
