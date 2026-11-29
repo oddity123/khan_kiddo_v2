@@ -1,10 +1,14 @@
 package com.khankiddo.learning.memory.assessment;
 
+import com.khankiddo.learning.prompt.PracticePromptMeta;
+import com.khankiddo.learning.prompt.PracticePromptMetaSupport;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -15,7 +19,12 @@ import java.util.regex.Pattern;
  */
 public final class ConversationTranscriptSupport {
 
-    private static final Pattern SPEAKER_LINE = Pattern.compile("^(User|Assistant):\\s*(.*)$");
+    /**
+     * 语音实录 {@code User:} / {@code Assistant:}，以及分享页 {@code **User:**} / {@code **Assistant:**}。
+     * 兼容大小写、行首空白、冒号两侧空白。
+     */
+    private static final Pattern SPEAKER_LINE = Pattern.compile(
+            "(?i)^\\s*(?:\\*\\*)?\\s*(user|assistant)\\s*:\\s*(?:\\*\\*)?\\s*(.*)$");
     private static final Pattern NON_ALNUM = Pattern.compile("[^a-z0-9]+");
 
     private ConversationTranscriptSupport() {
@@ -36,7 +45,7 @@ public final class ConversationTranscriptSupport {
                 if (currentSpeaker != null) {
                     turns.add(new Turn(currentSpeaker, currentBody.toString().trim()));
                 }
-                currentSpeaker = matcher.group(1);
+                currentSpeaker = canonicalSpeaker(matcher.group(1));
                 currentBody = new StringBuilder(matcher.group(2));
             } else if (currentSpeaker != null) {
                 currentBody.append('\n').append(line);
@@ -52,16 +61,87 @@ public final class ConversationTranscriptSupport {
         return turns;
     }
 
-    public static boolean isInjectedCoachPromptTurn(Turn turn) {
-        if (turn == null || !"User".equalsIgnoreCase(turn.speaker()) || !StringUtils.hasText(turn.text())) {
+    /**
+     * 至少同时出现一轮 User 与一轮 Assistant 才视为显式角色标签。
+     * 无标签全文被兜底成单条 User 时返回 false。
+     */
+    public static boolean hasExplicitSpeakerLabels(String rawContent) {
+        return hasExplicitSpeakerLabels(parseTurns(rawContent));
+    }
+
+    public static boolean hasExplicitSpeakerLabels(List<Turn> turns) {
+        if (CollectionUtils.isEmpty(turns)) {
             return false;
         }
-        String text = turn.text();
-        if (text.contains("# Spoken English Warm-up Coach")) {
+        boolean user = false;
+        boolean assistant = false;
+        for (Turn turn : turns) {
+            if (turn == null || !StringUtils.hasText(turn.speaker())) {
+                continue;
+            }
+            if ("User".equalsIgnoreCase(turn.speaker())) {
+                user = true;
+            } else if ("Assistant".equalsIgnoreCase(turn.speaker())) {
+                assistant = true;
+            }
+        }
+        return user && assistant;
+    }
+
+    public static boolean isInjectedCoachPromptTurn(Turn turn) {
+        if (turn == null || !StringUtils.hasText(turn.text())) {
+            return false;
+        }
+        if (!"User".equalsIgnoreCase(turn.speaker())) {
+            return false;
+        }
+        return looksLikePastedCoachPrompt(turn.text());
+    }
+
+    /**
+     * 整段文本是否为粘贴的教练提示词（metadata 或旧标题）。不看说话人，供无标签分批判断空结果是否合法。
+     */
+    public static boolean looksLikePastedCoachPrompt(String text) {
+        if (!StringUtils.hasText(text)) {
+            return false;
+        }
+        if (PracticePromptMetaSupport.containsMetaMarker(text)) {
+            return true;
+        }
+        if (text.contains("# Spoken English Warm-up Coach")
+                || text.contains("# Spoken English Practice Partner")) {
             return true;
         }
         return text.contains("# Review Material")
                 && (text.contains("## Phase 1") || text.contains("## Mission"));
+    }
+
+    public static Optional<PracticePromptMeta> extractPromptMeta(String rawContent) {
+        Optional<PracticePromptMeta> fromTurns = extractPromptMeta(parseTurns(rawContent));
+        if (fromTurns.isPresent()) {
+            return fromTurns;
+        }
+        return PracticePromptMetaSupport.parseMeta(rawContent);
+    }
+
+    public static Optional<PracticePromptMeta> extractPromptMeta(List<Turn> turns) {
+        if (CollectionUtils.isEmpty(turns)) {
+            return Optional.empty();
+        }
+        for (Turn turn : turns) {
+            if (turn == null) {
+                continue;
+            }
+            Optional<PracticePromptMeta> parsed = PracticePromptMetaSupport.parseMeta(turn.text());
+            if (parsed.isPresent()) {
+                return parsed;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static String canonicalSpeaker(String raw) {
+        return "assistant".equalsIgnoreCase(raw) ? "Assistant" : "User";
     }
 
     public static String extractCleanTranscript(String rawContent, int maxChars) {

@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "groups": {
+      "type": "array",
+      "description": "Each inner array is one group of strictly consecutive global user-sentence indexes from the same cluster.",
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "required": ["groups"],
+  "additionalProperties": false
+}

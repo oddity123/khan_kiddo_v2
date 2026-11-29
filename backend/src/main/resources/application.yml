@@ -37,12 +37,12 @@ app:
         max-tokens: ${AI_MAX_TOKENS:10240}
         enabled: true
       # 通义千问（DashScope 兼容模式）
-      - id: deepseek-v4-flash-0731
-        display-name: deepseek-v4-flash-0731
+      - id: deepseek-v4.1-flash-1017
+        display-name: deepseek-v4.1-flash-1017
         provider: qwen
         base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
         api-key: ${QWEN_API_KEY:}
-        model-name: deepseek-v4-flash-0731
+        model-name: deepseek-v4.1-flash-1017
         temperature: ${AI_TEMPERATURE:0.2}
         max-tokens: ${AI_MAX_TOKENS:20480}
         enabled: true
@@ -108,6 +108,13 @@ app:
     batch-threshold: 15
     batch-size: 5
     batch-concurrent-limit: 5
+    # 无角色标签时 Stage1 按行切批：超过阈值才分批，目标长度按行边界凑批
+    separation-batch-char-threshold: 5000
+    separation-batch-target-chars: 3500
+    # Stage 1.5：短 AI 插话或 ASR 停顿切开的相邻用户句，按下标合并
+    sentence-merge-enabled: true
+    sentence-merge-short-assistant-max-chars: 40
+    sentence-merge-max-sentences-per-call: 80
     # HTTP 无数据读超时（socket 空闲）；与非流式单次超时分离
     http-read-timeout: ${AI_HTTP_READ_TIMEOUT:45s}
     # 非流式单次调用超时（Stage1/2 chat/Stage3）；LangChain4j max-retries=1，避免与业务重试叠乘

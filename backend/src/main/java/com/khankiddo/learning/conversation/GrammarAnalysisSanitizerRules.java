@@ -41,7 +41,51 @@ final class GrammarAnalysisSanitizerRules {
         if (parsed == null) {
             return true;
         }
-        return normalize(parsed.wrong()).equals(normalize(parsed.correct()));
+        String normalizedWrong = normalize(parsed.wrong());
+        String normalizedCorrect = normalize(parsed.correct());
+        return normalizedWrong.equals(normalizedCorrect)
+                || stripWhitespaceLower(parsed.wrong()).equals(stripWhitespaceLower(parsed.correct()));
+    }
+
+    /**
+     * 只做小写并删除空白（含不换行空格 U+00A0）。保留撇号、连字符和其它标点。
+     */
+    static String stripWhitespaceLower(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String lower = raw.toLowerCase(Locale.ROOT);
+        StringBuilder sb = new StringBuilder(lower.length());
+        for (int i = 0; i < lower.length(); i++) {
+            char c = lower.charAt(i);
+            if (Character.isWhitespace(c) || c == '\u00A0') {
+                continue;
+            }
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 口语自修：{@code wrongProbe} 的词序列紧贴 {@code correctProbe}，
+     * 或中间隔着同一段 1–2 词前缀后重启（{@code [P] wrong [P] correct}）。
+     * 按词对齐，避免命中词内片段。
+     */
+    static boolean isSelfCorrection(String normalizedOriginal, String wrongProbe, String correctProbe) {
+        String original = normalize(normalizedOriginal);
+        String wrong = normalize(wrongProbe);
+        String correct = normalize(correctProbe);
+        if (!StringUtils.hasText(original)
+                || !StringUtils.hasText(wrong)
+                || !StringUtils.hasText(correct)
+                || wrong.equals(correct)) {
+            return false;
+        }
+        String[] words = original.split(" ");
+        String[] wrongTokens = wrong.split(" ");
+        String[] correctTokens = correct.split(" ");
+        return containsAdjacentTokens(words, wrongTokens, correctTokens)
+                || hasSharedPrefixRestart(words, wrongTokens, correctTokens);
     }
 
     static boolean containsNoChangePhrase(String point) {
@@ -150,6 +194,54 @@ final class GrammarAnalysisSanitizerRules {
             return "";
         }
         return ELLIPSIS.split(fragment, 2)[0].trim();
+    }
+
+    private static boolean containsAdjacentTokens(String[] words, String[] wrongTokens, String[] correctTokens) {
+        int span = wrongTokens.length + correctTokens.length;
+        if (words.length < span) {
+            return false;
+        }
+        for (int start = 0; start + span <= words.length; start++) {
+            if (tokensEqual(words, start, wrongTokens)
+                    && tokensEqual(words, start + wrongTokens.length, correctTokens)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code [P] wrongTokens [P] correctTokens}，P 为 1 或 2 个词。 */
+    private static boolean hasSharedPrefixRestart(String[] words, String[] wrongTokens, String[] correctTokens) {
+        for (int prefixLen = 1; prefixLen <= 2; prefixLen++) {
+            int patternLength = prefixLen + wrongTokens.length + prefixLen + correctTokens.length;
+            if (words.length < patternLength) {
+                continue;
+            }
+            for (int start = 0; start + patternLength <= words.length; start++) {
+                int wrongStart = start + prefixLen;
+                int secondPrefix = wrongStart + wrongTokens.length;
+                int correctStart = secondPrefix + prefixLen;
+                if (rangeEqual(words, start, words, secondPrefix, prefixLen)
+                        && tokensEqual(words, wrongStart, wrongTokens)
+                        && tokensEqual(words, correctStart, correctTokens)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean tokensEqual(String[] words, int start, String[] tokens) {
+        return rangeEqual(words, start, tokens, 0, tokens.length);
+    }
+
+    private static boolean rangeEqual(String[] left, int leftStart, String[] right, int rightStart, int length) {
+        for (int i = 0; i < length; i++) {
+            if (!left[leftStart + i].equals(right[rightStart + i])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 归一化：小写、非字母数字/CJK 一律折叠为单个空格。 */

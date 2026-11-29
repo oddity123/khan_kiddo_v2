@@ -3,6 +3,8 @@ package com.khankiddo.learning.service.conversation;
 import com.khankiddo.learning.dto.conversation.PracticePromptRequest;
 import com.khankiddo.learning.dto.conversation.PracticePromptResponse;
 import com.khankiddo.learning.exception.BadRequestException;
+import com.khankiddo.learning.prompt.PracticePromptMeta;
+import com.khankiddo.learning.prompt.PracticePromptMetaSupport;
 import com.khankiddo.learning.prompt.PromptLoader;
 import com.khankiddo.learning.util.TextSupport;
 import lombok.RequiredArgsConstructor;
@@ -41,8 +43,15 @@ public class PracticePromptService {
         String prompt = promptLoader.fillTemplate(template, "goals", formatGoals(goals));
         prompt = promptLoader.fillTemplate(prompt, "vocabulary", formatVocabulary(vocabulary));
         prompt = collapseBlankLines(prompt);
-
-        return PracticePromptResponse.builder().prompt(prompt).build();
+        String marker = PracticePromptMetaSupport.formatMarker(new PracticePromptMeta(
+                PracticePromptMeta.TYPE,
+                request.getMemoryIds(),
+                request.getCardIds(),
+                request.getPointIds()));
+        if (!prompt.endsWith("\n")) {
+            prompt = prompt + "\n";
+        }
+        return PracticePromptResponse.builder().prompt(prompt + marker + "\n").build();
     }
 
     private List<PracticePromptRequest.Goal> sanitizeGoals(List<PracticePromptRequest.Goal> raw) {

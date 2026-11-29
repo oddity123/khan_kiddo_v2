@@ -30,6 +30,15 @@ public class PracticePromptRequest {
     @Size(max = 3, message = "词汇最多 3 项")
     private List<Vocabulary> vocabulary;
 
+    /** 可选：本次练习关联的弱点记忆 ID，写入提示词 metadata。 */
+    private List<Long> memoryIds;
+
+    /** 可选：本次练习关联的成长卡 ID。 */
+    private List<String> cardIds;
+
+    /** 可选：本次练习关联的知识点 ID。 */
+    private List<String> pointIds;
+
     @Data
     @Builder
     @NoArgsConstructor

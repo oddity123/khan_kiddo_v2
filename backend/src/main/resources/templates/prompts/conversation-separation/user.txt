@@ -1,4 +1,4 @@
-Convert the raw real-time conversation subtitles into structured messages. Follow the system prompt for all rules (speaker labels, noise cleaning, what to omit).
+Convert the raw real-time conversation subtitles into structured messages. Follow the system prompt for all rules (speaker labels, original user wording, empty assistant placeholders, what to omit).
 
 The subtitles may contain English, Chinese, mixed languages, speech-recognition noise, and incomplete sentences.
 
@@ -13,15 +13,15 @@ Output:
   "messages": [
     {
       "role": "user",
-      "content": "Yeah I want to know the leaders of the National Revolutionary Army"
+      "content": "yeah uh i i want to know the leaders of the national revolutionary army"
     },
     {
       "role": "assistant",
-      "content": "Sure. The National Revolutionary Army had several important leaders."
+      "content": ""
     },
     {
       "role": "assistant",
-      "content": "蒋介石是其中最重要的领导人之一。"
+      "content": ""
     }
   ]
 }
@@ -41,8 +41,8 @@ Nice. Recap is done. What do you want to talk about today?
 Output:
 {
   "messages": [
-    { "role": "assistant", "content": "Last time you wanted to say you already went. How would you say that now?" },
+    { "role": "assistant", "content": "" },
     { "role": "user", "content": "Yesterday I went to the store." },
-    { "role": "assistant", "content": "Nice. Recap is done. What do you want to talk about today?" }
+    { "role": "assistant", "content": "" }
   ]
 }

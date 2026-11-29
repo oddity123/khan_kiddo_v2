@@ -1,6 +1,5 @@
 package com.khankiddo.learning.conversation;
 
-import com.khankiddo.learning.ai.conversation.ConversationSeparationAi;
 import com.khankiddo.learning.ai.conversation.model.*;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.dto.conversation.*;
@@ -19,6 +18,7 @@ import com.khankiddo.learning.llm.GrammarSystemPromptComposer;
 import com.khankiddo.learning.llm.LlmModelCatalog;
 import com.khankiddo.learning.llm.PhraseCardReviewClient;
 import com.khankiddo.learning.llm.PhraseReviewOutcome;
+import com.khankiddo.learning.llm.UserSentenceMergeClient;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
@@ -27,7 +27,6 @@ import com.khankiddo.learning.prompt.PromptLoader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
@@ -37,14 +36,14 @@ import java.util.*;
 import java.util.function.Consumer;
 
 /**
- * 三阶段对话分析编排器：分离 → 语法分析 → 教育总结。
+ * 对话分析编排器：分离 → 候选句合并 → 语法分析 → 教育总结。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class ConversationAnalysisPipeline {
 
-    private final ConversationSeparationAi separationAi;
+    private final ConversationSeparationCoordinator separationCoordinator;
     private final ConversationGrammarAnalysisHelper grammarAnalysisHelper;
     private final ConversationBatchGrammarAnalyzer batchAnalyzer;
     private final EducationalSummaryClient summaryClient;
@@ -56,15 +55,12 @@ public class ConversationAnalysisPipeline {
     private final GrammarAnalysisUserPromptBuilder grammarUserPromptBuilder;
     private final GrammarAnalysisSanitizer grammarAnalysisSanitizer;
     private final UtteranceRouter utteranceRouter;
+    private final UserSentenceMergeClient userSentenceMergeClient;
     private final PhraseCardReviewClient phraseCardReviewClient;
     private final NaturalExpressionCandidateFilter naturalExpressionCandidateFilter;
     private final PointDictionary pointDictionary;
     private final HabitCardScorer habitCardScorer;
     private final ErrantEditAnnotationService errantEditAnnotationService;
-
-    /** Stage1 分离与 langchain4j 默认 Bean 共用 model-name（打日志用） */
-    @Value("${langchain4j.open-ai.chat-model.model-name:doubao-seed-1-8-251228}")
-    private String separationModelName;
 
     public ConversationAnalysisResultDto run(ConversationAnalysisRequest request,
                                                String analysisId,
@@ -79,8 +75,12 @@ public class ConversationAnalysisPipeline {
             ResolvedLlmModel selectedModel = modelCatalog.resolveOrDefault(request.getModelId());
             SeparationContext separation = separateConversation(request, onProgress);
             requireUserSentences(separation);
+            List<String> userSentences = userSentenceMergeClient.merge(
+                    separation.messages(),
+                    separation.userSentences(),
+                    selectedModel);
 
-            UtteranceRouter.RoutedUtterances routed = utteranceRouter.route(separation.userSentences());
+            UtteranceRouter.RoutedUtterances routed = utteranceRouter.route(userSentences);
             if (routed.chineseCount() > 0) {
                 onProgress.accept(ConversationAnalysisProgress.of(
                         ConversationAnalysisProgress.STATUS_ANALYZING,
@@ -100,10 +100,16 @@ public class ConversationAnalysisPipeline {
             List<ChineseExpressionDto> chineseExpressions = phraseReview.chineseExpressions();
             List<ExpressionPhraseDto> expressionPhrases = phraseReview.expressionPhrases();
 
-            int englishPracticeCount = Math.max(1, separation.userCount() - routed.chineseCount());
+            int userCount = userSentences.size();
+            int cleanedErrorItemCount = grammar == null || CollectionUtils.isEmpty(grammar.getItems())
+                    ? 0
+                    : grammar.getItems().size();
+            int englishPracticeCount = Math.max(
+                    Math.max(1, userCount - routed.chineseCount()),
+                    cleanedErrorItemCount);
             SummaryOutcome summaryOutcome = buildEducationalSummary(
                     grammar,
-                    separation.userCount(),
+                    userCount,
                     englishPracticeCount,
                     routed.chineseCount(),
                     chineseExpressions,
@@ -116,7 +122,7 @@ public class ConversationAnalysisPipeline {
                     analysisId,
                     start,
                     selectedModel,
-                    separation.userCount(),
+                    userCount,
                     englishPracticeCount,
                     items,
                     grammar,
@@ -155,50 +161,13 @@ public class ConversationAnalysisPipeline {
                                                     Consumer<ConversationAnalysisProgress> onProgress) {
         onProgress.accept(ConversationAnalysisProgress.of(
                 ConversationAnalysisProgress.STATUS_SEPARATING, "正在分离对话消息..."));
-        long llmStartedAt = System.currentTimeMillis();
-        SeparationResult separation;
-        try {
-            separation = separationAi.separate(
-                    promptLoader.getSystemPromptConversationSeparation(),
-                    promptLoader.getConversationSeparationTemplate(),
-                    request.getConversationContent().trim());
-            ConversationAnalysisCallLog.record(
-                    ConversationAnalysisCallLog.STAGE_SEPARATION,
-                    separationModelName,
-                    1,
-                    System.currentTimeMillis() - llmStartedAt,
-                    ConversationAnalysisCallLog.RESULT_OK);
-        } catch (RuntimeException ex) {
-            ConversationAnalysisCallLog.record(
-                    ConversationAnalysisCallLog.STAGE_SEPARATION,
-                    separationModelName,
-                    1,
-                    System.currentTimeMillis() - llmStartedAt,
-                    ConversationAnalysisCallLog.resultOf(ex));
-            throw ex;
-        }
-        List<ConversationMessageDto> messages = ObjectUtils.defaultIfNull(separation.getMessages(), List.of());
-        if (CollectionUtils.isEmpty(messages)) {
-            throw new BadRequestException("未能从字幕中分离出有效对话");
-        }
-
-        List<String> userSentences = extractUserSentences(messages);
-        int userRoleCount = (int) messages.stream()
-                .filter(m -> "user".equalsIgnoreCase(m.getRole()))
-                .count();
-        int aiCount = messages.size() - userRoleCount;
-
-        onProgress.accept(ConversationAnalysisProgress.builder()
-                .status(ConversationAnalysisProgress.STATUS_SEPARATING)
-                .message("对话分离完成")
-                .messageStats(ConversationAnalysisProgress.MessageStats.builder()
-                        .totalMessages(messages.size())
-                        .userMessages(userRoleCount)
-                        .aiMessages(aiCount)
-                        .build())
-                .build());
-
-        return new SeparationContext(messages, userSentences, userSentences.size(), aiCount);
+        ConversationSeparationCoordinator.Outcome separation = separationCoordinator.separate(
+                request.getConversationContent().trim(), onProgress);
+        return new SeparationContext(
+                separation.messages(),
+                separation.userSentences(),
+                separation.userSentences().size(),
+                separation.aiCount());
     }
 
     private static void requireUserSentences(SeparationContext separation) {
@@ -399,19 +368,6 @@ public class ConversationAnalysisPipeline {
         if (len > properties.getMaxContentLength()) {
             throw new BadRequestException("对话内容长度不能超过 " + properties.getMaxContentLength() + " 个字符");
         }
-    }
-
-    private List<String> extractUserSentences(List<ConversationMessageDto> messages) {
-        if (CollectionUtils.isEmpty(messages)) {
-            return List.of();
-        }
-        List<String> sentences = new ArrayList<>();
-        for (ConversationMessageDto message : messages) {
-            if ("user".equalsIgnoreCase(message.getRole()) && StringUtils.hasText(message.getContent())) {
-                sentences.add(message.getContent().trim());
-            }
-        }
-        return sentences;
     }
 
     private List<AnalysisItemDto> toDisplayItems(GrammarAnalysisResult grammar) {

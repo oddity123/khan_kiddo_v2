@@ -15,6 +15,7 @@ public final class ConversationAnalysisCallLog {
     public static final String MDC_ANALYSIS_ID = "analysisId";
 
     public static final String STAGE_SEPARATION = "separation";
+    public static final String STAGE_SENTENCE_MERGE = "sentence-merge";
     public static final String STAGE_GRAMMAR = "grammar";
     public static final String STAGE_PHRASE_REVIEW = "phrase-review";
     public static final String STAGE_SUMMARY = "summary";

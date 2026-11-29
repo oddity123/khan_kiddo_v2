@@ -19,11 +19,13 @@ public class SchemaLoader {
     private static final String PHRASE_CARD_REVIEW_SCHEMA_PATH = "schemas/phrase-card-review-schema.json";
     private static final String MEMORY_ASSESSMENT_SCHEMA_PATH =
             "schemas/memory-assessment-schema.json";
+    private static final String USER_SENTENCE_MERGE_SCHEMA_PATH = "schemas/user-sentence-merge-schema.json";
 
     private volatile String conversationAnalysisSchema;
     private volatile String conversationSeparationSchema;
     private volatile String phraseCardReviewSchema;
     private volatile String memoryAssessmentSchema;
+    private volatile String userSentenceMergeSchema;
 
     public String getConversationAnalysisSchema() {
         if (conversationAnalysisSchema == null) {
@@ -51,6 +53,13 @@ public class SchemaLoader {
             memoryAssessmentSchema = load(MEMORY_ASSESSMENT_SCHEMA_PATH);
         }
         return memoryAssessmentSchema;
+    }
+
+    public String getUserSentenceMergeSchema() {
+        if (userSentenceMergeSchema == null) {
+            userSentenceMergeSchema = load(USER_SENTENCE_MERGE_SCHEMA_PATH);
+        }
+        return userSentenceMergeSchema;
     }
 
     private static String load(String path) {

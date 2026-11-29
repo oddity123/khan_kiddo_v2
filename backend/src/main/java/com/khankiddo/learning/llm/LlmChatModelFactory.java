@@ -31,6 +31,7 @@ public class LlmChatModelFactory {
     private final List<GrammarStructuredOutputPolicy> grammarStructuredOutputPolicies;
     private final PhraseCardReviewOutputPolicy phraseCardReviewOutputPolicy;
     private final MemoryAssessmentOutputPolicy memoryAssessmentOutputPolicy;
+    private final UserSentenceMergeOutputPolicy userSentenceMergeOutputPolicy;
     private final HttpClientBuilder httpClientBuilder;
     private final Duration defaultChatTimeout;
     private final Duration defaultStreamingTimeout;
@@ -46,6 +47,7 @@ public class LlmChatModelFactory {
             List<GrammarStructuredOutputPolicy> grammarStructuredOutputPolicies,
             PhraseCardReviewOutputPolicy phraseCardReviewOutputPolicy,
             MemoryAssessmentOutputPolicy memoryAssessmentOutputPolicy,
+            UserSentenceMergeOutputPolicy userSentenceMergeOutputPolicy,
             @Qualifier("openAiChatModelHttpClientBuilder") HttpClientBuilder httpClientBuilder,
             @Value("${langchain4j.open-ai.chat-model.max-retries:1}") Integer defaultMaxRetries,
             @Value("${langchain4j.open-ai.chat-model.log-requests:true}") boolean defaultLogRequests,
@@ -56,6 +58,7 @@ public class LlmChatModelFactory {
         this.grammarStructuredOutputPolicies = grammarStructuredOutputPolicies;
         this.phraseCardReviewOutputPolicy = phraseCardReviewOutputPolicy;
         this.memoryAssessmentOutputPolicy = memoryAssessmentOutputPolicy;
+        this.userSentenceMergeOutputPolicy = userSentenceMergeOutputPolicy;
         this.httpClientBuilder = httpClientBuilder;
         this.defaultChatTimeout = conversationAnalysisProperties.getChatTimeout();
         this.defaultStreamingTimeout = conversationAnalysisProperties.getHttpReadTimeout();
@@ -96,6 +99,15 @@ public class LlmChatModelFactory {
     public ChatModel chatForMemoryAssessment(ResolvedLlmModel model) {
         GrammarStreamingModelSpec spec = memoryAssessmentOutputPolicy.buildSpec(model);
         String cacheKey = cacheKey(model) + "|memory-assessment" + spec.getCacheSuffix() + "|chat";
+        return chatCache.computeIfAbsent(cacheKey, key -> buildChatModel(model.getConfig(), spec));
+    }
+
+    /**
+     * Stage 1.5 用户句下标合并：按模型选择 json_schema 或 json_object。
+     */
+    public ChatModel chatForSentenceMerge(ResolvedLlmModel model) {
+        GrammarStreamingModelSpec spec = userSentenceMergeOutputPolicy.buildSpec(model);
+        String cacheKey = cacheKey(model) + "|sentence-merge" + spec.getCacheSuffix() + "|chat";
         return chatCache.computeIfAbsent(cacheKey, key -> buildChatModel(model.getConfig(), spec));
     }
 

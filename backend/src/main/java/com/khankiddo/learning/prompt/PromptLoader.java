@@ -60,6 +60,14 @@ public class PromptLoader {
         return readPrompt("practice-recap/template.txt");
     }
 
+    public String getSystemPromptUserSentenceMerge() {
+        return readPrompt("user-sentence-merge/system.txt");
+    }
+
+    public String getUserSentenceMergeTemplate() {
+        return readPrompt("user-sentence-merge/user.txt");
+    }
+
     public String getSystemPromptMemoryAssessment() {
         return readPrompt("memory-assessment/system.txt");
     }

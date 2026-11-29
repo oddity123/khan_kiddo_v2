@@ -29,6 +29,23 @@ public class ConversationAnalysisProperties {
     private int batchConcurrentLimit = 5;
 
     /**
+     * 无角色标签的 Stage 1 文本超过此长度时按行切批并发分离，避免单次超长超时与截断。
+     */
+    private int separationBatchCharThreshold = 5000;
+
+    /** 无标签分离切批的目标字符数（按行边界凑批，不拆开单行）。 */
+    private int separationBatchTargetChars = 3500;
+
+    /** Stage 1.5：把被 ASR 停顿或短 AI 插话切开的相邻用户句按下标合并。 */
+    private boolean sentenceMergeEnabled = true;
+
+    /** 单条 assistant 回复的 trim 长度达到该值时切断候选簇。 */
+    private int sentenceMergeShortAssistantMaxChars = 40;
+
+    /** 候选用户句超过该数量时，Stage 1.5 分批调用。 */
+    private int sentenceMergeMaxSentencesPerCall = 80;
+
+    /**
      * HTTP 无数据读超时（socket 空闲）。
      */
     private Duration httpReadTimeout = Duration.ofSeconds(45);

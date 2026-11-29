@@ -380,6 +380,167 @@ class GrammarAnalysisSanitizerTest {
     }
 
     @Test
+    void keepsApostropheAndHyphenCorrections_dropsSpacingOnlyPseudoErrors() {
+        GrammarAnalysisResult grammar = result(
+                item("I think it's ready.",
+                        "I think its ready.",
+                        error("WORD_FORM_POS", "it's → its（撇号）")),
+                item("I dont know the answer.",
+                        "I don't know the answer.",
+                        error("WORD_FORM_POS", "dont → don't（撇号）")),
+                item("Im happy today.",
+                        "I'm happy today.",
+                        error("WORD_FORM_POS", "Im → I'm（撇号）")),
+                item("The kids room is messy.",
+                        "The kid's room is messy.",
+                        error("WORD_FORM_POS", "kids → kid's（撇号）")),
+                item("This is a wellknown fact.",
+                        "This is a well-known fact.",
+                        error("WORD_FORM_POS", "wellknown → well-known（连字符）")),
+                item("I want toexpand my vocabulary.",
+                        "I want to expand my vocabulary.",
+                        error("WORD_FORM_POS", "toexpand → to expand（只是空格）")),
+                item("I go there everyday now.",
+                        "I go there every day now.",
+                        error("WORD_FORM_POS", "everyday → every day（只是空格）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).extracting(kept -> kept.getErrors().get(0).getPoint())
+                .containsExactly(
+                        "it's → its（撇号）",
+                        "dont → don't（撇号）",
+                        "Im → I'm（撇号）",
+                        "kids → kid's（撇号）",
+                        "wellknown → well-known（连字符）");
+    }
+
+    @Test
+    void unknownPointIdLosesSameSpanDedupeToFluencyRedundancy() {
+        GrammarAnalysisResult grammar = result(item(
+                "Please repeat again the answer.",
+                "Please repeat the answer.",
+                error("UNKNOWN_FAKE_ID", "repeat again → repeat（编造知识点）"),
+                error("FLUENCY_REDUNDANCY", "repeat again → repeat（语义叠词）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(1);
+        assertThat(cleaned.getItems().get(0).getErrors()).extracting(GrammarErrorDto::getPointId)
+                .containsExactly("FLUENCY_REDUNDANCY");
+    }
+
+    @Test
+    void shell191_dropsWhitespaceEquivalentPseudoErrors() {
+        GrammarAnalysisResult grammar = result(
+                item("I want toexpand my vocabulary.",
+                        "I want to expand my vocabulary.",
+                        error("WORD_FORM_POS", "toexpand → to expand（只是空格）")),
+                item("I go there everyday now.",
+                        "I go there every day now.",
+                        error("WORD_FORM_POS", "everyday → every day（只是空格）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void shell191_dropsSharedPrefixSelfCorrection() {
+        GrammarAnalysisResult grammar = result(
+                item("improve theirs improve their individual competitiveness",
+                        "improve their individual competitiveness",
+                        error("PRONOUN_NUMBER", "theirs → their（1 词前缀后重启）")),
+                item("I want to theirs want to their skills.",
+                        "I want to their skills.",
+                        error("PRONOUN_NUMBER", "theirs → their（2 词前缀后重启）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).isEmpty();
+    }
+
+    @Test
+    void shell191_keepsDistantRepeatAndInWordFragment() {
+        GrammarAnalysisResult grammar = result(
+                item("Theirs is useful in team sports but their is only a determiner.",
+                        "Their is useful in team sports but their is only a determiner.",
+                        error("PRONOUN_NUMBER", "theirs → their（相距甚远）")),
+                item("I need a tomato too.",
+                        "I need a tomato too.",
+                        error("LEXICAL_GAP", "to → too（只命中词内片段）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(2);
+        assertThat(cleaned.getItems().get(0).getErrors()).extracting(GrammarErrorDto::getPointId)
+                .containsExactly("PRONOUN_NUMBER");
+        assertThat(cleaned.getItems().get(1).getErrors()).extracting(GrammarErrorDto::getPointId)
+                .containsExactly("LEXICAL_GAP");
+    }
+
+    @Test
+    void shell191_dedupesRepeatAgain_keepsFluencyOverLexical() {
+        GrammarAnalysisResult grammar = result(item(
+                "Please repeat again the answer.",
+                "Please repeat the answer.",
+                error("LEXICAL_GAP", "repeat again → say it again（换词）"),
+                error("FLUENCY_REDUNDANCY", "repeat again → repeat（语义叠词）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(1);
+        assertThat(cleaned.getItems().get(0).getErrors()).extracting(GrammarErrorDto::getPointId)
+                .containsExactly("FLUENCY_REDUNDANCY");
+    }
+
+    @Test
+    void shell191_sameSpanPrefersSpecificRuleThenFallbackThenFirstFluency() {
+        GrammarAnalysisResult grammar = result(
+                item("Please repeat again the answer.",
+                        "Please repeat the answer.",
+                        error("LEXICAL_GAP", "repeat again → say it again（换词）"),
+                        error("FLUENCY_REDUNDANCY", "repeat again → repeat（语义叠词）"),
+                        error("WORD_FORM_POS", "repeat again → repeating（兜底叶子）"),
+                        error("ARTICLE_A_AN", "repeat again → repeat（具体规则）")),
+                item("Please repeat again tomorrow.",
+                        "Please repeat tomorrow.",
+                        error("FLUENCY_REDUNDANCY", "repeat again → repeat（语义叠词）"),
+                        error("WORD_FORM_POS", "repeat again → repeating（兜底叶子）")),
+                item("Please repeat again later.",
+                        "Please repeat later.",
+                        error("FLUENCY_INCOMPLETE", "repeat again → repeat（同级先出现）"),
+                        error("FLUENCY_REDUNDANCY", "repeat again → repeat（同级后出现）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(3);
+        assertThat(cleaned.getItems().get(0).getErrors()).extracting(GrammarErrorDto::getPointId)
+                .containsExactly("ARTICLE_A_AN");
+        assertThat(cleaned.getItems().get(1).getErrors()).extracting(GrammarErrorDto::getPointId)
+                .containsExactly("WORD_FORM_POS");
+        assertThat(cleaned.getItems().get(2).getErrors()).extracting(GrammarErrorDto::getPointId)
+                .containsExactly("FLUENCY_INCOMPLETE");
+    }
+
+    @Test
+    void shell191_unparsedSpanStaysBesideDedupedWrong() {
+        properties.setSanitizerDropPseudoErrors(false);
+        GrammarAnalysisResult grammar = result(item(
+                "Please repeat again the answer.",
+                "Please repeat the answer.",
+                error("FLUENCY_OTHER", "无法解析的说明"),
+                error("LEXICAL_GAP", "repeat again → say it again（换词）"),
+                error("FLUENCY_REDUNDANCY", "repeat again → repeat（语义叠词）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(1);
+        assertThat(cleaned.getItems().get(0).getErrors()).extracting(GrammarErrorDto::getPointId)
+                .containsExactly("FLUENCY_OTHER", "FLUENCY_REDUNDANCY");
+    }
+
+    @Test
     void disabledSanitizer_keepsEverything() {
         properties.setSanitizerEnabled(false);
         GrammarAnalysisResult grammar = result(item(

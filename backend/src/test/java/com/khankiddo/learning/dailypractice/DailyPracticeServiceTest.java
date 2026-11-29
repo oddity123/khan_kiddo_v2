@@ -2,6 +2,7 @@ package com.khankiddo.learning.dailypractice;
 
 import com.khankiddo.learning.config.WeaknessMemoryProperties;
 import com.khankiddo.learning.dto.conversation.ActionCardDto;
+import com.khankiddo.learning.dto.conversation.PracticePromptRequest;
 import com.khankiddo.learning.dto.conversation.PracticePromptResponse;
 import com.khankiddo.learning.dto.dailypractice.DailyPracticeMarkPracticedRequest;
 import com.khankiddo.learning.dto.dailypractice.DailyPracticeRecommendRequest;
@@ -28,6 +29,7 @@ import com.khankiddo.learning.service.conversation.PracticePromptService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -178,6 +180,11 @@ class DailyPracticeServiceTest {
         assertEquals(1, response.getGoals().size());
         assertEquals(2L, response.getGoals().get(0).getMemoryId());
         assertEquals("orig", response.getGoals().get(0).getEvidenceOriginal());
+
+        ArgumentCaptor<PracticePromptRequest> captor = ArgumentCaptor.forClass(PracticePromptRequest.class);
+        verify(practicePromptService).assemble(captor.capture());
+        assertEquals(List.of(2L), captor.getValue().getMemoryIds());
+        assertEquals(List.of("ARTICLE_A_AN"), captor.getValue().getPointIds());
     }
 
     @Test
@@ -258,6 +265,10 @@ class DailyPracticeServiceTest {
         assertEquals(2, response.getVocabulary().size());
         assertEquals("v1", response.getVocabulary().get(0).getCardId());
         assertEquals("e1", response.getVocabulary().get(1).getCardId());
+
+        ArgumentCaptor<PracticePromptRequest> captor = ArgumentCaptor.forClass(PracticePromptRequest.class);
+        verify(practicePromptService).assemble(captor.capture());
+        assertEquals(List.of("v1", "e1"), captor.getValue().getCardIds());
     }
 
     @Test

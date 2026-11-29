@@ -1,0 +1,16 @@
+Group the clusters in this call. Follow the system contract.
+
+Illustration (not part of this call):
+Cluster 1
+[U0] We are going to
+[AI-short] Go ahead!
+[U1] visit the local market.
+
+Cluster 2
+[U2] I missed the local food.
+[U3] forever.
+
+groups: [[0, 1], [2, 3]]
+
+Clusters:
+{clusters}

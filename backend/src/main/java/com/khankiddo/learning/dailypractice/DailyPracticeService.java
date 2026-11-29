@@ -26,6 +26,8 @@ import com.khankiddo.learning.memory.service.MemoryService;
 import com.khankiddo.learning.model.ConversationAnalysis;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
 import com.khankiddo.learning.model.GrowthCard;
+import com.khankiddo.learning.prompt.PracticePromptMeta;
+import com.khankiddo.learning.prompt.PracticePromptMetaSupport;
 import com.khankiddo.learning.service.conversation.PracticePromptService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,7 +59,7 @@ public class DailyPracticeService {
             Please help me practice spoken English for a few minutes.
             Ask me one simple question about my day, then briefly correct any unnatural phrasing
             and ask a follow-up. Keep replies short.
-            """.trim();
+            """.strip() + "\n" + PracticePromptMetaSupport.formatMarker(PracticePromptMeta.minimal());
 
     private final WeaknessMemoryProperties properties;
     private final WeaknessMemoryMapper memoryMapper;
@@ -290,16 +292,33 @@ public class DailyPracticeService {
                     .build());
         }
         List<PracticePromptRequest.Vocabulary> promptVocab = new ArrayList<>();
+        List<String> cardIds = new ArrayList<>();
         for (DailyPracticeRecommendResponse.VocabSummary card : vocabulary) {
             promptVocab.add(PracticePromptRequest.Vocabulary.builder()
                     .front(card.getFront())
                     .back(card.getBack())
                     .build());
+            if (StringUtils.hasText(card.getCardId())) {
+                cardIds.add(card.getCardId().trim());
+            }
+        }
+        List<Long> memoryIds = new ArrayList<>();
+        List<String> pointIds = new ArrayList<>();
+        for (DailyPracticeRecommendResponse.GoalSummary goal : goals) {
+            if (ObjectUtils.isNotEmpty(goal.getMemoryId())) {
+                memoryIds.add(goal.getMemoryId());
+            }
+            if (StringUtils.hasText(goal.getPointId()) && !pointIds.contains(goal.getPointId().trim())) {
+                pointIds.add(goal.getPointId().trim());
+            }
         }
         PracticePromptResponse assembled = practicePromptService.assemble(
                 PracticePromptRequest.builder()
                         .goals(promptGoals)
                         .vocabulary(promptVocab)
+                        .memoryIds(memoryIds)
+                        .cardIds(cardIds)
+                        .pointIds(pointIds)
                         .build());
         return assembled.getPrompt();
     }

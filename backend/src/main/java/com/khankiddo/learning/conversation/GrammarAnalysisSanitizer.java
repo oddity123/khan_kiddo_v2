@@ -4,6 +4,8 @@ import com.khankiddo.learning.ai.conversation.model.GrammarAnalysisResult;
 import com.khankiddo.learning.ai.conversation.model.GrammarErrorDto;
 import com.khankiddo.learning.ai.conversation.model.GrammarSentenceItemDto;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
+import com.khankiddo.learning.knowledge.PointChannel;
+import com.khankiddo.learning.knowledge.PointDefinition;
 import com.khankiddo.learning.knowledge.PointDictionary;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,7 +14,11 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -22,8 +28,9 @@ import java.util.Set;
  * <ol>
  *   <li><b>span 子串校验</b>：错误点「原文片段 → 正确写法」的原文片段须出现在
  *       {@code originalSentence} 中，否则剔除。</li>
- *   <li><b>自我修正过滤</b>：口语「先说错、紧接着自己改对」予以剔除。</li>
- *   <li><b>伪错误</b>：无箭头、wrong=correct、或含无需修改措辞。</li>
+ *   <li><b>自我修正过滤</b>：口语「先说错、紧接着自己改对」，含 1–2 词共享前缀后重启。</li>
+ *   <li><b>伪错误</b>：无箭头、wrong 与 correct 归一化后相同，或原始文本仅去空白后相同、或含无需修改措辞。</li>
+ *   <li><b>同句同 wrong 去重</b>：同一句里归一化 wrong 片段相同的多条，只留优先级最高的一条。</li>
  *   <li><b>口语卡顿重复</b>：{@code FLUENCY_REDUNDANCY}/{@code FLUENCY_OTHER} 的连续词/短语重复。</li>
  *   <li><b>过短孤立碎片</b>：{@code FLUENCY_INCOMPLETE}/{@code FLUENCY_OTHER} 词数过短的碎片。</li>
  * </ol>
@@ -63,14 +70,24 @@ public class GrammarAnalysisSanitizer {
             }
             String normalizedOriginal = GrammarAnalysisSanitizerRules.normalize(item.getOriginalSentence());
             List<GrammarErrorDto> kept = new ArrayList<>();
+            Set<GrammarErrorDto> dictionaryMisses = Collections.newSetFromMap(new IdentityHashMap<>());
             if (!CollectionUtils.isEmpty(item.getErrors())) {
                 for (GrammarErrorDto error : item.getErrors()) {
                     if (shouldKeep(error, normalizedOriginal)) {
+                        boolean knownPoint = hitsDictionary(error.getPointId());
                         error.setPointId(pointDictionary.resolveOrFallback(error.getPointId()).pointId());
+                        if (!knownPoint) {
+                            dictionaryMisses.add(error);
+                        }
                         kept.add(error);
                     } else {
                         droppedErrors++;
                     }
+                }
+                if (kept.size() > 1) {
+                    int beforeDedupe = kept.size();
+                    kept = dedupeSameWrongSpan(kept, dictionaryMisses);
+                    droppedErrors += beforeDedupe - kept.size();
                 }
             }
             if (kept.isEmpty()) {
@@ -112,10 +129,8 @@ public class GrammarAnalysisSanitizer {
             if (properties.isSanitizerDropSelfCorrection()) {
                 String correctProbe = GrammarAnalysisSanitizerRules.normalize(
                         GrammarAnalysisSanitizerRules.leadingSegment(parsed.correct()));
-                if (StringUtils.hasText(wrongProbe)
-                        && StringUtils.hasText(correctProbe)
-                        && !wrongProbe.equals(correctProbe)
-                        && normalizedOriginal.contains(wrongProbe + " " + correctProbe)) {
+                if (GrammarAnalysisSanitizerRules.isSelfCorrection(
+                        normalizedOriginal, wrongProbe, correctProbe)) {
                     return false;
                 }
             }
@@ -138,5 +153,72 @@ public class GrammarAnalysisSanitizer {
         }
 
         return true;
+    }
+
+    /**
+     * 同一句内归一化 {@code leadingSegment(wrong)} 相同的多条只留优先级最高者。
+     * 无法解析 span，或归一化后为空的条目不参与去重。同优先级保留先出现的一条。
+     * 优先级：具体 RULE 叶子、RULE 兜底叶子、其它非 LEXICAL_GAP 叶子、其余；
+     * 未命中字典而回退的条目最低。
+     */
+    private List<GrammarErrorDto> dedupeSameWrongSpan(
+            List<GrammarErrorDto> kept,
+            Set<GrammarErrorDto> dictionaryMisses) {
+        List<GrammarErrorDto> result = new ArrayList<>();
+        Map<String, Integer> winnerAt = new LinkedHashMap<>();
+        for (GrammarErrorDto error : kept) {
+            String spanKey = sameWrongSpanKey(error);
+            if (!StringUtils.hasText(spanKey)) {
+                result.add(error);
+                continue;
+            }
+            Integer at = winnerAt.get(spanKey);
+            if (at == null) {
+                winnerAt.put(spanKey, result.size());
+                result.add(error);
+                continue;
+            }
+            if (sameSpanRank(error, dictionaryMisses) < sameSpanRank(result.get(at), dictionaryMisses)) {
+                result.set(at, error);
+            }
+        }
+        return result;
+    }
+
+    private static String sameWrongSpanKey(GrammarErrorDto error) {
+        if (error == null || !StringUtils.hasText(error.getPoint())) {
+            return "";
+        }
+        ErrorPointSpanSupport.Span parsed = ErrorPointSpanSupport.parse(error.getPoint());
+        if (parsed == null) {
+            return "";
+        }
+        return GrammarAnalysisSanitizerRules.normalize(
+                GrammarAnalysisSanitizerRules.leadingSegment(parsed.wrong()));
+    }
+
+    private int sameSpanRank(GrammarErrorDto error, Set<GrammarErrorDto> dictionaryMisses) {
+        if (dictionaryMisses.contains(error)) {
+            return 4;
+        }
+        PointDefinition point = pointDictionary.resolveOrFallback(error.getPointId());
+        String pointId = point.pointId();
+        boolean fallbackLeaf = isFallbackLeaf(pointId);
+        if (point.channel() == PointChannel.RULE) {
+            return fallbackLeaf ? 1 : 0;
+        }
+        if (!"LEXICAL_GAP".equals(pointId) && !fallbackLeaf) {
+            return 2;
+        }
+        return 3;
+    }
+
+    private boolean hitsDictionary(String rawPointId) {
+        return StringUtils.hasText(rawPointId)
+                && pointDictionary.pointsById().containsKey(rawPointId.trim());
+    }
+
+    private static boolean isFallbackLeaf(String pointId) {
+        return "WORD_FORM_POS".equals(pointId) || pointId.endsWith("_OTHER");
     }
 }

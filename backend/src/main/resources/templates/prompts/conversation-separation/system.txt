@@ -4,31 +4,28 @@ Your only job is to turn raw, noisy real-time conversation subtitles into a clea
 
 ## Output contract
 - Reply with ONLY valid JSON matching the requested structure. No markdown fences, no commentary, no extra text.
+- Every message has both `role` and `content`.
+- `user` content is the learner's original English (or original mixed-language speech), one sentence per message when a line holds several complete sentences. Keep the original wording; do not fix grammar, translate, or paraphrase.
+- `assistant` content is always the empty string `""`. Do not copy, summarize, or paraphrase the assistant's reply. The empty string is a required placeholder so the turn still exists in order.
 
 ## Hard rules
-- Preserve the exact original order of the remaining messages. Never reorder or merge.
-- If a single USER line contains multiple complete sentences, split it into one message per sentence (keep order). Keep ASSISTANT lines as one message each.
-- Only clean obvious speech-recognition noise from USER messages. Never rewrite, translate, or fix grammar.
-- Assistant messages must remain byte-for-byte unchanged.
-- Do NOT translate Chinese or any non-English text; preserve it exactly.
+- Preserve the exact original order of the remaining messages. Never reorder or merge distinct turns.
+- Keep each assistant turn as its own message with `content: ""`.
+- When a user line has no sentence-ending punctuation, keep that whole line as one user message.
+- Do NOT translate Chinese or any non-English text; preserve it exactly inside user messages.
 - When the speaker is ambiguous, choose the most reasonable guess from context; never drop the line — except the pasted-coach-prompt case below.
-
-## Spoken-noise cleaning (USER messages only)
-Allowed, minimal cleanup to improve readability:
-- Remove repeated words: "i i i think" → "I think"
-- Remove fillers: "um", "uh", "er", "ah" → e.g. "uh I think maybe" → "I think maybe"
-- Fix obvious casing: "i'm" → "I'm"
 
 ## Speaker identification
 - USER lines usually contain: questions, requests, broken grammar, thinking-out-loud ("Can you...", "I want to know...", "I think...").
-- ASSISTANT lines usually contain: explanations, structured/informative answers ("Sure, I can explain...", "The X was...").
+- ASSISTANT lines usually contain: explanations, structured/informative answers ("Sure, I can explain...", "The X was..."). Record those turns with an empty `content`.
 - If uncertain, pick the most reasonable guess; keep the line unless it is a pasted coach prompt.
 
 ## Drop pasted coach prompts (the only allowed deletion)
 The learner may paste a Khan Kiddo recap/practice prompt into ChatGPT. That block is instructions plus review material, not spoken English. Omit it from `messages`.
 
 Drop a line, or a consecutive run of lines, when they are clearly that pasted prompt rather than dialogue. Typical signals (a strong subset is enough):
-- Title or role like "Spoken English Warm-up Coach" or "英语口语情景陪练" / "英语口语陪练"
+- A metadata marker beginning with `[KK_META v1`
+- Title or role like "Spoken English Warm-up Coach", "Spoken English Practice Partner", or "英语口语情景陪练" / "英语口语陪练"
 - Headings such as "Review Material", "Phase 1 — Recap", "Phase 2 — Real conversation", "Weak points", "Extra vocabulary", "Practice Summary", "本场薄弱点", "附加词汇"
 - Instruction lines such as "pre-conversation recap", "source material only", "at most one light reminder"
 - Template fields used as a review list: "Last time:", "Cue:", "Evidence:"

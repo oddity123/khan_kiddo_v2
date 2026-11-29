@@ -43,6 +43,25 @@ class PracticePromptServiceTest {
         assertThat(prompt).doesNotContain("pointId");
         assertThat(prompt).doesNotContain("habitKey");
         assertThat(prompt).doesNotContain("null");
+        assertThat(prompt).contains("[KK_META v1 {\"type\":\"practice_prompt\"}]");
+    }
+
+    @Test
+    void appendsMetadataIdsWhenPresent() {
+        PracticePromptRequest request = PracticePromptRequest.builder()
+                .goals(List.of(goal(1, "过去时")))
+                .memoryIds(List.of(7L, 8L))
+                .cardIds(List.of("card-a"))
+                .pointIds(List.of("PAST_SIMPLE_DONE"))
+                .build();
+
+        String prompt = service.assemble(request).getPrompt();
+
+        assertThat(prompt).contains("[KK_META v1 ");
+        assertThat(prompt).contains("\"memoryIds\":[7,8]");
+        assertThat(prompt).contains("\"cardIds\":[\"card-a\"]");
+        assertThat(prompt).contains("\"pointIds\":[\"PAST_SIMPLE_DONE\"]");
+        assertThat(prompt).contains("\"type\":\"practice_prompt\"");
     }
 
     @Test
