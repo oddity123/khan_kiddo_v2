@@ -63,9 +63,15 @@ public class MemoryPriorityService {
             if (isMasteredAndNotDue(memory, now)) {
                 continue;
             }
-            if (StringUtils.hasText(memory.getPointId())
-                    && excludedPointIds.contains(memory.getPointId().trim().toUpperCase(Locale.ROOT))) {
-                continue;
+            if (StringUtils.hasText(memory.getPointId())) {
+                String trimmedPointId = memory.getPointId().trim();
+                if (excludedPointIds.contains(trimmedPointId.toUpperCase(Locale.ROOT))) {
+                    continue;
+                }
+                PointDefinition point = pointDictionary.pointsById().get(trimmedPointId);
+                if (point != null && !point.isMemoryTrackable()) {
+                    continue;
+                }
             }
             if (memory.getId() != null && excludeMemoryIds != null && excludeMemoryIds.contains(memory.getId())) {
                 continue;

@@ -98,7 +98,7 @@ public class MemoryService {
                 continue;
             }
             PointDefinition point = pointDictionary.pointsById().get(item.getPointId().trim());
-            if (point == null || point.channel() == PointChannel.CHINESE) {
+            if (point == null || point.channel() == PointChannel.CHINESE || !point.isMemoryTrackable()) {
                 continue;
             }
             WeaknessMemory memory = findOrCreateMemory(userId, point, analysisTime);
@@ -128,7 +128,7 @@ public class MemoryService {
     }
 
     /**
-     * 为兜底推荐路径按 (userId, pointId) 幂等创建或获取薄弱点记忆（跳过中文通道及未收录点）。
+     * 为兜底推荐路径按 (userId, pointId) 幂等创建或获取薄弱点记忆（跳过中文通道、不可追踪及未收录点）。
      */
     @Transactional
     public Optional<WeaknessMemory> ensureMemoryForPoint(Long userId, String pointId) {
@@ -136,7 +136,7 @@ public class MemoryService {
             return Optional.empty();
         }
         PointDefinition point = pointDictionary.pointsById().get(pointId.trim());
-        if (point == null || point.channel() == PointChannel.CHINESE) {
+        if (point == null || point.channel() == PointChannel.CHINESE || !point.isMemoryTrackable()) {
             return Optional.empty();
         }
         return Optional.of(findOrCreateMemory(userId, point, LocalDateTime.now(clock)));

@@ -30,19 +30,29 @@ class ConversationAnalysisPipelinePhraseCandidatesTest {
     }
 
     @Test
-    void collectNaturalExpressionCandidates_keepsNatural_rejectsStyle() {
-        AnalysisItemDto natural = AnalysisItemDto.builder()
+    void collectNaturalExpressionCandidates_keepsEligible_rejectsStyleAndGrammar() {
+        AnalysisItemDto collocation = AnalysisItemDto.builder()
                 .sentenceId(1L)
+                .originalSentence("I do a role-play every week.")
+                .suggestion("I do role-plays every week.")
+                .errors(List.of(AnalysisErrorDto.builder()
+                        .pointId("COLLOCATION")
+                        .point("do a role-play → do role-plays（固定搭配）")
+                        .errorLevel("NATURAL")
+                        .build()))
+                .build();
+        AnalysisItemDto feelEdAdj = AnalysisItemDto.builder()
+                .sentenceId(2L)
                 .originalSentence("I'm so exciting.")
                 .suggestion("I'm so excited.")
                 .errors(List.of(AnalysisErrorDto.builder()
                         .pointId("FEEL_ED_ADJ")
                         .point("exciting → excited（感到…用 -ed）")
-                        .errorLevel("NATURAL")
+                        .errorLevel("BASIC")
                         .build()))
                 .build();
         AnalysisItemDto style = AnalysisItemDto.builder()
-                .sentenceId(2L)
+                .sentenceId(3L)
                 .originalSentence("I went and I ate.")
                 .suggestion("I went, then I ate.")
                 .errors(List.of(AnalysisErrorDto.builder()
@@ -53,11 +63,11 @@ class ConversationAnalysisPipelinePhraseCandidatesTest {
                 .build();
 
         List<ExpressionReviewCandidate> candidates =
-                collectNaturalExpressionCandidates(List.of(natural, style));
+                collectNaturalExpressionCandidates(List.of(collocation, feelEdAdj, style));
 
         assertThat(candidates).hasSize(1);
         assertThat(candidates.get(0).sentenceId()).isEqualTo(1L);
-        assertThat(candidates.get(0).pointId()).isEqualTo("FEEL_ED_ADJ");
+        assertThat(candidates.get(0).pointId()).isEqualTo("COLLOCATION");
     }
 
     /** 与 Pipeline#collectNaturalExpressionCandidates 同构，避免反射构造胖依赖。 */

@@ -13,7 +13,7 @@ export function installResponseCapture() {
     const original = window.fetch
     const base = `/backend-api/conversations/${encodeURIComponent(target)}`
     const getParentId = (message: any): string | null => {
-      const parent = message?.metadata?.parent_id ?? message?.parent_id ?? null
+      const parent = message?.metadata?.parent_id ?? message?.parent_id ?? message?.parent ?? null
       return typeof parent === 'string' && parent ? parent : null
     }
     const readMessage = (message: any) => {
@@ -140,6 +140,8 @@ export function installResponseCapture() {
     const readHistory = async (first: any, initialUrl: URL, headers: Headers) => {
       const nodes = new Map<string, any>()
       const cursors = new Set<string>()
+      const backwardPages: any[][] = []
+      const forwardPages: any[][] = []
       let page = first
       let oldestPageIds: string[] = []
       let pages = 0
@@ -152,6 +154,7 @@ export function installResponseCapture() {
             stopReason = 'capture-ended-or-conversation-changed'
             break
           }
+          backwardPages.push(page.messages)
           for (const message of page.messages) {
             if (typeof message?.id === 'string' && !nodes.has(message.id)) nodes.set(message.id, message)
           }
@@ -219,6 +222,7 @@ export function installResponseCapture() {
           if (!Array.isArray(newer?.messages) || (newer.conversation_id != null && newer.conversation_id !== target)) {
             break
           }
+          forwardPages.push(newer.messages)
           for (const message of newer.messages) {
             if (typeof message?.id === 'string' && !nodes.has(message.id)) nodes.set(message.id, message)
           }
@@ -233,6 +237,23 @@ export function installResponseCapture() {
 
       if (!stillCurrent() && stopReason === 'page-limit') {
         stopReason = 'capture-ended-or-conversation-changed'
+      }
+
+      const chronologicalOrder = new Map<string, number>()
+      let orderIdx = 0
+      for (let i = backwardPages.length - 1; i >= 0; i--) {
+        for (const message of backwardPages[i]) {
+          if (typeof message?.id === 'string' && !chronologicalOrder.has(message.id)) {
+            chronologicalOrder.set(message.id, orderIdx++)
+          }
+        }
+      }
+      for (const messagesPage of forwardPages) {
+        for (const message of messagesPage) {
+          if (typeof message?.id === 'string' && !chronologicalOrder.has(message.id)) {
+            chronologicalOrder.set(message.id, orderIdx++)
+          }
+        }
       }
 
       // 若 current_node 滞后且 nodes 中已有其更新子节点，先沿最新子节点推进到叶子节点
@@ -265,15 +286,91 @@ export function installResponseCapture() {
 
       const chain = []
       const visited = new Set<string>()
+      const pickBridgeLeaf = (anchor: any): string | null => {
+        const anchorOrder = typeof anchor?.id === 'string'
+          ? (chronologicalOrder.get(anchor.id) ?? Infinity)
+          : Infinity
+        const anchorTime = typeof anchor?.create_time === 'number' ? anchor.create_time : null
+
+        const leaves: any[] = []
+        for (const [nodeId, node] of nodes) {
+          if (visited.has(nodeId)) continue
+          const unvisitedChildren = (childrenByParent.get(nodeId) ?? [])
+            .some(child => typeof child?.id === 'string' && !visited.has(child.id))
+          if (!unvisitedChildren) {
+            leaves.push(node)
+          }
+        }
+        if (!leaves.length) return null
+
+        let candidates = leaves.filter(node => {
+          const nodeTime = typeof node?.create_time === 'number' ? node.create_time : null
+          if (anchorTime !== null && nodeTime !== null) {
+            return nodeTime <= anchorTime
+          }
+          const nodeOrder = typeof node?.id === 'string'
+            ? (chronologicalOrder.get(node.id) ?? Infinity)
+            : Infinity
+          return nodeOrder < anchorOrder
+        })
+        if (!candidates.length) {
+          candidates = leaves.filter(node => {
+            const nodeOrder = typeof node?.id === 'string'
+              ? (chronologicalOrder.get(node.id) ?? Infinity)
+              : Infinity
+            return nodeOrder < anchorOrder
+          })
+        }
+        if (!candidates.length) return null
+
+        let best = candidates[0]
+        for (let i = 1; i < candidates.length; i++) {
+          const candidate = candidates[i]
+          const bestTime = typeof best?.create_time === 'number' ? best.create_time : null
+          const candTime = typeof candidate?.create_time === 'number' ? candidate.create_time : null
+          if (bestTime !== null && candTime !== null && candTime !== bestTime) {
+            if (candTime > bestTime) best = candidate
+            continue
+          }
+          const bestOrder = typeof best?.id === 'string' ? (chronologicalOrder.get(best.id) ?? -1) : -1
+          const candOrder = typeof candidate?.id === 'string' ? (chronologicalOrder.get(candidate.id) ?? -1) : -1
+          if (candOrder > bestOrder) {
+            best = candidate
+          }
+        }
+        return typeof best?.id === 'string' ? best.id : null
+      }
+
       let id: unknown = leafId
       let branchStatus = 'root-reached'
+      let bridgedGaps = 0
       while (typeof id === 'string' && id) {
         if (visited.has(id)) { branchStatus = 'cycle'; break }
         const message = nodes.get(id)
-        if (!message) { branchStatus = 'missing-parent'; break }
+        if (!message) {
+          const bridgeId = pickBridgeLeaf(chain.at(-1))
+          if (bridgeId) {
+            bridgedGaps++
+            id = bridgeId
+            continue
+          }
+          branchStatus = 'missing-parent'
+          break
+        }
         visited.add(id)
         chain.push(message)
-        id = getParentId(message)
+        const nextParentId = getParentId(message)
+        if (nextParentId) {
+          id = nextParentId
+        } else {
+          const bridgeId = pickBridgeLeaf(message)
+          if (bridgeId) {
+            bridgedGaps++
+            id = bridgeId
+          } else {
+            id = null
+          }
+        }
       }
       if (!chain.length) branchStatus = 'missing-current-node'
       const oldestNodeId = chain.at(-1)?.id
@@ -286,10 +383,14 @@ export function installResponseCapture() {
           oldestPageIndex === 0 && readableOutsideBranch === 0) {
         branchStatus = 'oldest-page-boundary'
       }
+      if (bridgedGaps > 0 && (branchStatus === 'root-reached' || branchStatus === 'oldest-page-boundary')) {
+        branchStatus = 'bridged-missing-parent'
+      }
       const messages = supplementTailFromDom(chain.reverse().flatMap(readMessage), visited)
-      const reachedRoot = stopReason === 'no-previous-page' && branchStatus === 'root-reached'
+      const reachedRoot = stopReason === 'no-previous-page' &&
+        (branchStatus === 'root-reached' || branchStatus === 'bridged-missing-parent')
       state.history = {status: 'finished', conversationId: target, pages, rawMessageCount: nodes.size,
-        messageCount: messages.length, stopReason, branchStatus,
+        messageCount: messages.length, stopReason, branchStatus, bridgedGaps,
         oldestPageIndex: oldestPageIndex < 0 ? null : oldestPageIndex, readableOutsideBranch,
         completeness: reachedRoot || branchStatus === 'oldest-page-boundary' ? 'unverified' : 'partial', messages}
       state.active = false

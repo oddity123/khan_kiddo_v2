@@ -28,12 +28,24 @@ class NaturalExpressionCandidateFilterTest {
     }
 
     @Test
-    void acceptsNaturalWithUsablePointEvenIfSuggestionThin() {
+    void acceptsEligibleWithUsablePointEvenIfSuggestionThin() {
         // point 片段可用即可过闸；实质对立由切分策略再判
-        assertTrue(filter.test(item("FEEL_ED_ADJ",
+        assertTrue(filter.test(item("LEXICAL_GAP",
+                "I saw a big house.",
+                "big house → mansion（换词）",
+                "I saw a big house.")));
+    }
+
+    @Test
+    void rejectsFeelEdAdjAndUnclassifiedBecauseNotExpressionCardEligible() {
+        assertFalse(filter.test(item("FEEL_ED_ADJ",
                 "I'm so exciting.",
                 "exciting → excited（感到…用 -ed）",
-                "I'm so exciting.")));
+                "I'm so excited.")));
+        assertFalse(filter.test(item("UNCLASSIFIED",
+                "Something raw here.",
+                "raw → cleaned（未归类）",
+                "Something cleaned here.")));
     }
 
     @Test

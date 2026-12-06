@@ -431,6 +431,21 @@ class GrammarAnalysisSanitizerTest {
     }
 
     @Test
+    void unclassifiedPointIdLosesSameSpanDedupeToFluencyRedundancy() {
+        GrammarAnalysisResult grammar = result(item(
+                "Please repeat again the answer.",
+                "Please repeat the answer.",
+                error("UNCLASSIFIED", "repeat again → repeat（模型越界输出兜底值）"),
+                error("FLUENCY_REDUNDANCY", "repeat again → repeat（语义叠词）")));
+
+        GrammarAnalysisResult cleaned = sanitizer.sanitize(grammar);
+
+        assertThat(cleaned.getItems()).hasSize(1);
+        assertThat(cleaned.getItems().get(0).getErrors()).extracting(GrammarErrorDto::getPointId)
+                .containsExactly("FLUENCY_REDUNDANCY");
+    }
+
+    @Test
     void shell191_dropsWhitespaceEquivalentPseudoErrors() {
         GrammarAnalysisResult grammar = result(
                 item("I want toexpand my vocabulary.",

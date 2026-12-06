@@ -202,6 +202,9 @@ public class GrammarAnalysisSanitizer {
             return 4;
         }
         PointDefinition point = pointDictionary.resolveOrFallback(error.getPointId());
+        if (!point.isModelSelectable()) {
+            return 4;
+        }
         String pointId = point.pointId();
         boolean fallbackLeaf = isFallbackLeaf(pointId);
         if (point.channel() == PointChannel.RULE) {
@@ -214,8 +217,7 @@ public class GrammarAnalysisSanitizer {
     }
 
     private boolean hitsDictionary(String rawPointId) {
-        return StringUtils.hasText(rawPointId)
-                && pointDictionary.pointsById().containsKey(rawPointId.trim());
+        return pointDictionary.isModelSelectable(rawPointId);
     }
 
     private static boolean isFallbackLeaf(String pointId) {

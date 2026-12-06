@@ -50,7 +50,8 @@ class SchemaLoaderTest {
         List<String> enumValues = toStringList(pointIdEnum);
 
         PointDictionary dictionary = PointDictionary.loadFromClasspath("knowledge/point-dictionary-v1.json");
-        assertThat(enumValues).containsExactlyInAnyOrderElementsOf(dictionary.allPointIds());
+        assertThat(enumValues).containsExactlyInAnyOrderElementsOf(dictionary.modelSelectablePointIds());
+        assertThat(enumValues).doesNotContain(PointDictionary.FALLBACK_POINT_ID);
     }
 
     @Test
@@ -79,7 +80,11 @@ class SchemaLoaderTest {
         dictionary.familiesById().values().forEach(family -> {
             assertThat(family.otherPointId()).isNotBlank();
             assertThat(dictionary.allPointIds()).contains(family.otherPointId());
-            assertThat(enumValues).contains(family.otherPointId());
+            if (dictionary.require(family.otherPointId()).isModelSelectable()) {
+                assertThat(enumValues).contains(family.otherPointId());
+            } else {
+                assertThat(enumValues).doesNotContain(family.otherPointId());
+            }
         });
     }
 

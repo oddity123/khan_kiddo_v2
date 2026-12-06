@@ -121,6 +121,15 @@
       "otherPointId": "LEXICAL_GAP",
       "impactWeight": 0.3,
       "habitUnit": "channel"
+    },
+    {
+      "familyId": "FAM_UNCLASSIFIED",
+      "titleZh": "未归类",
+      "channel": "rule",
+      "fixability": null,
+      "otherPointId": "UNCLASSIFIED",
+      "impactWeight": 0.0,
+      "habitUnit": "leaf"
     }
   ],
   "points": [
@@ -135,7 +144,10 @@
       "fixability": 0.6,
       "errorLevel": "BASIC",
       "titleZh": "泛指一类人或事物时，不用 the",
-      "scoreProfile": "ARTICLE"
+      "scoreProfile": "ARTICLE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "ARTICLE_FIRST_MENTION",
@@ -148,7 +160,10 @@
       "fixability": 0.65,
       "errorLevel": "BASIC",
       "titleZh": "第一次提到的单数可数名词，用 a / an",
-      "scoreProfile": "ARTICLE"
+      "scoreProfile": "ARTICLE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "ARTICLE_A_AN",
@@ -161,7 +176,10 @@
       "fixability": 0.9,
       "errorLevel": "BASIC",
       "titleZh": "a / an 看后面单词的读音，不看字母",
-      "scoreProfile": "ARTICLE"
+      "scoreProfile": "ARTICLE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "PLURAL_COUNTABLE",
@@ -174,7 +192,10 @@
       "fixability": 0.75,
       "errorLevel": "BASIC",
       "titleZh": "可数名词表示「多个/一类」时要用复数",
-      "scoreProfile": "PLURAL"
+      "scoreProfile": "PLURAL",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "UNCOUNTABLE_NO_PLURAL",
@@ -187,7 +208,10 @@
       "fixability": 0.8,
       "errorLevel": "BASIC",
       "titleZh": "不可数名词没有复数，也不能用 a / these",
-      "scoreProfile": "PLURAL"
+      "scoreProfile": "PLURAL",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "SVA_THIRD_PERSON",
@@ -200,7 +224,10 @@
       "fixability": 0.9,
       "errorLevel": "FATAL",
       "titleZh": "一般现在时：第三人称单数动词要加 s",
-      "scoreProfile": "AGREEMENT"
+      "scoreProfile": "AGREEMENT",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "SVA_RELATIVE_CLAUSE",
@@ -213,7 +240,10 @@
       "fixability": 0.85,
       "errorLevel": "FATAL",
       "titleZh": "定语从句的谓语跟着先行词变，不看 who",
-      "scoreProfile": "AGREEMENT"
+      "scoreProfile": "AGREEMENT",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "PAST_SIMPLE_DONE",
@@ -226,7 +256,10 @@
       "fixability": 0.9,
       "errorLevel": "FATAL",
       "titleZh": "已经发生的事，用一般过去时",
-      "scoreProfile": "TENSE"
+      "scoreProfile": "TENSE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "PRESENT_PERFECT_FORM",
@@ -239,7 +272,10 @@
       "fixability": 0.8,
       "errorLevel": "FATAL",
       "titleZh": "现在完成时：have / has + 过去分词",
-      "scoreProfile": "TENSE"
+      "scoreProfile": "TENSE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "PRESENT_CONTINUOUS",
@@ -252,7 +288,10 @@
       "fixability": 0.85,
       "errorLevel": "BASIC",
       "titleZh": "正在做的动作：be + doing",
-      "scoreProfile": "TENSE"
+      "scoreProfile": "TENSE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "AUX_DID_BASE",
@@ -265,7 +304,10 @@
       "fixability": 0.95,
       "errorLevel": "FATAL",
       "titleZh": "did 后面必须接动词原形",
-      "scoreProfile": "TENSE"
+      "scoreProfile": "TENSE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "AUX_MODAL_BASE",
@@ -278,7 +320,10 @@
       "fixability": 0.95,
       "errorLevel": "FATAL",
       "titleZh": "will / can / must / should 后面直接接原形，不加 to",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "STRUCTURE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "THERE_BE",
@@ -291,7 +336,10 @@
       "fixability": 0.85,
       "errorLevel": "FATAL",
       "titleZh": "表示『有…』用 there is / there are，注意随后面名词单复数",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "STRUCTURE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "MISSING_SUBJECT_BE",
@@ -304,7 +352,10 @@
       "fixability": 0.8,
       "errorLevel": "FATAL",
       "titleZh": "英文句子要有主语；形容词/名词谓语前常需要 be",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "STRUCTURE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "PREP_FIXED",
@@ -317,7 +368,10 @@
       "fixability": 0.3,
       "errorLevel": "BASIC",
       "titleZh": "介词多半是固定搭配，要一个个攒",
-      "scoreProfile": "PREPOSITION"
+      "scoreProfile": "PREPOSITION",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "COLLOCATION",
@@ -330,7 +384,10 @@
       "fixability": 0.35,
       "errorLevel": "NATURAL",
       "titleZh": "动词/名词有固定搭配，不能按中文直译拼",
-      "scoreProfile": "COLLOCATION"
+      "scoreProfile": "COLLOCATION",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": true
     },
     {
       "pointId": "FEEL_ED_ADJ",
@@ -341,9 +398,12 @@
       "habitUnit": "family",
       "impactWeight": 1.0,
       "fixability": 0.9,
-      "errorLevel": "NATURAL",
+      "errorLevel": "BASIC",
       "titleZh": "说『我感到…』要用 -ed，不用动词原形或 -ing",
-      "scoreProfile": "WORD_FORM"
+      "scoreProfile": "WORD_FORM",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "GERUND_AS_SUBJECT",
@@ -356,7 +416,10 @@
       "fixability": 0.9,
       "errorLevel": "BASIC",
       "titleZh": "动词做主语时要变成 -ing",
-      "scoreProfile": "WORD_FORM"
+      "scoreProfile": "WORD_FORM",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "GERUND_AFTER_PREP",
@@ -369,7 +432,10 @@
       "fixability": 0.9,
       "errorLevel": "BASIC",
       "titleZh": "介词后面的动词要用 -ing",
-      "scoreProfile": "WORD_FORM"
+      "scoreProfile": "WORD_FORM",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "WORD_FORM_POS",
@@ -382,7 +448,10 @@
       "fixability": 0.85,
       "errorLevel": "BASIC",
       "titleZh": "名词、形容词、动词别放错位置",
-      "scoreProfile": "WORD_FORM"
+      "scoreProfile": "WORD_FORM",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "NOUN_CLAUSE_ORDER",
@@ -395,7 +464,10 @@
       "fixability": 0.75,
       "errorLevel": "FATAL",
       "titleZh": "宾语从句用陈述语序，不要用疑问语序",
-      "scoreProfile": "CLAUSE"
+      "scoreProfile": "CLAUSE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "QUESTION_STRUCTURE",
@@ -408,7 +480,10 @@
       "fixability": 0.75,
       "errorLevel": "BASIC",
       "titleZh": "特殊疑问句要有助动词，别直译中文语序",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "STRUCTURE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "SENTENCE_LOOSE_AND",
@@ -421,7 +496,10 @@
       "fixability": 0.45,
       "errorLevel": "STYLE",
       "titleZh": "少用一串 and 把句子粘成一长条",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "STRUCTURE",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
     },
     {
       "pointId": "PRONOUN_NUMBER",
@@ -434,7 +512,10 @@
       "fixability": 0.75,
       "errorLevel": "BASIC",
       "titleZh": "代词的单复数要跟它指的东西一致",
-      "scoreProfile": "PRONOUN"
+      "scoreProfile": "PRONOUN",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "RELATIVE_NO_RESUMPTIVE",
@@ -447,7 +528,10 @@
       "fixability": 0.8,
       "errorLevel": "BASIC",
       "titleZh": "定语从句里 which/that 已经代替先行词，不要再加 it",
-      "scoreProfile": "PRONOUN"
+      "scoreProfile": "PRONOUN",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "FLUENCY_INCOMPLETE",
@@ -460,7 +544,10 @@
       "fixability": null,
       "errorLevel": "BASIC",
       "titleZh": "句子说到一半就断了",
-      "scoreProfile": "INCOMPLETE"
+      "scoreProfile": "INCOMPLETE",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "FLUENCY_REDUNDANCY",
@@ -473,7 +560,10 @@
       "fixability": null,
       "errorLevel": "STYLE",
       "titleZh": "语义叠词 / 表达赘余",
-      "scoreProfile": "REDUNDANCY"
+      "scoreProfile": "REDUNDANCY",
+      "modelSelectable": true,
+      "memoryTrackable": true,
+      "expressionCardEligible": false
     },
     {
       "pointId": "FLUENCY_OTHER",
@@ -486,7 +576,10 @@
       "fixability": null,
       "errorLevel": "BASIC",
       "titleZh": "口语流利度（其它）",
-      "scoreProfile": "INCOMPLETE"
+      "scoreProfile": "FLUENCY",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
     },
     {
       "pointId": "LEXICAL_GAP",
@@ -499,7 +592,10 @@
       "fixability": null,
       "errorLevel": "NATURAL",
       "titleZh": "一次性词汇缺口（想不起词 / 说错词 / 转写噪音）",
-      "scoreProfile": "WORD_CHOICE"
+      "scoreProfile": "WORD_CHOICE",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": true
     },
     {
       "pointId": "ARTICLE_OTHER",
@@ -512,7 +608,10 @@
       "fixability": 0.6,
       "errorLevel": "BASIC",
       "titleZh": "冠词（其它）",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "ARTICLE",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
     },
     {
       "pointId": "NOUN_NUMBER_OTHER",
@@ -525,7 +624,10 @@
       "fixability": 0.75,
       "errorLevel": "BASIC",
       "titleZh": "单复数与可数性（其它）",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "PLURAL",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
     },
     {
       "pointId": "AGREEMENT_OTHER",
@@ -538,7 +640,10 @@
       "fixability": 0.85,
       "errorLevel": "BASIC",
       "titleZh": "主谓一致（其它）",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "AGREEMENT",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
     },
     {
       "pointId": "TENSE_OTHER",
@@ -551,7 +656,10 @@
       "fixability": 0.85,
       "errorLevel": "BASIC",
       "titleZh": "时态（其它）",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "TENSE",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
     },
     {
       "pointId": "VERB_PATTERN_OTHER",
@@ -564,20 +672,26 @@
       "fixability": 0.9,
       "errorLevel": "BASIC",
       "titleZh": "动词句型（其它）",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "STRUCTURE",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
     },
     {
       "pointId": "PREPOSITION_OTHER",
       "familyId": "FAM_PREPOSITION",
       "channel": "rule",
       "cardKind": "grammar",
-      "cardPolicy": "normal",
+      "cardPolicy": "rare",
       "habitUnit": "family",
       "impactWeight": 0.6,
       "fixability": 0.3,
       "errorLevel": "BASIC",
       "titleZh": "介词与搭配（其它）",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "PREPOSITION",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
     },
     {
       "pointId": "WORD_FORM_OTHER",
@@ -590,7 +704,10 @@
       "fixability": 0.85,
       "errorLevel": "BASIC",
       "titleZh": "词形与词类（其它）",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "WORD_FORM",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
     },
     {
       "pointId": "STRUCTURE_OTHER",
@@ -603,7 +720,10 @@
       "fixability": 0.65,
       "errorLevel": "BASIC",
       "titleZh": "句式结构（其它）",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "STRUCTURE",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
     },
     {
       "pointId": "PRONOUN_OTHER",
@@ -616,7 +736,26 @@
       "fixability": 0.7,
       "errorLevel": "BASIC",
       "titleZh": "代词与指代（其它）",
-      "scoreProfile": "STRUCTURE"
+      "scoreProfile": "PRONOUN",
+      "modelSelectable": true,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
+    },
+    {
+      "pointId": "UNCLASSIFIED",
+      "familyId": "FAM_UNCLASSIFIED",
+      "channel": "rule",
+      "cardKind": "grammar",
+      "cardPolicy": "rare",
+      "habitUnit": "leaf",
+      "impactWeight": 0.0,
+      "fixability": null,
+      "errorLevel": "STYLE",
+      "titleZh": "未归类错误（兜底）",
+      "scoreProfile": "UNKNOWN",
+      "modelSelectable": false,
+      "memoryTrackable": false,
+      "expressionCardEligible": false
     }
   ]
 }

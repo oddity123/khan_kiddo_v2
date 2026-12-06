@@ -96,6 +96,24 @@ class MemoryPriorityServiceTest {
         assertEquals("SVA_THIRD_PERSON", selected.get(0).getPointId());
     }
 
+    @Test
+    void filtersHistoricalNonMemoryTrackableRowsFromDailyTargets() {
+        LocalDateTime now = LocalDateTime.of(2026, 11, 24, 12, 0);
+        WeaknessMemory structureOther = memory(1L, "STRUCTURE_OTHER", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 15, 0, null);
+        WeaknessMemory collocation = memory(2L, "COLLOCATION", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 12, 0, null);
+        WeaknessMemory looseAnd = memory(3L, "SENTENCE_LOOSE_AND", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 10, 0, null);
+        WeaknessMemory unclassified = memory(4L, "UNCLASSIFIED", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 8, 0, null);
+        WeaknessMemory grammar = memory(5L, "PAST_SIMPLE_DONE", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 2, 0, null);
+
+        when(memoryMapper.findByUserId(eq(1L), any()))
+                .thenReturn(List.of(structureOther, collocation, looseAnd, unclassified, grammar));
+
+        List<WeaknessMemory> selected = priorityService.selectDailyTargets(1L, Set.of(), 3, now);
+
+        assertEquals(1, selected.size());
+        assertEquals("PAST_SIMPLE_DONE", selected.get(0).getPointId());
+    }
+
     private static WeaknessMemory memory(
             long id,
             String pointId,

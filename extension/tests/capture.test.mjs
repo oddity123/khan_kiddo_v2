@@ -147,3 +147,149 @@ test('supplements unpersisted tail turns from visible ChatGPT DOM without duplic
     'assistant: Yep, clear and smooth.',
   ])
 })
+
+test('bridges across omitted intermediate parent node instead of discarding earlier turns', async () => {
+  const message = (id, parent_id, role, text, create_time) => ({
+    id, create_time, metadata: {parent_id}, author: {role}, content: {parts: [text]},
+  })
+  // Page 1 (newest): trailing summary assistant message whose parent ('omitted-voice-end') is missing from API
+  const newest = {
+    current_node: 'summary',
+    messages: [message('summary', 'omitted-voice-end', 'assistant', '21-minute summary', 100)],
+    page_info: {start_cursor: 'older', has_previous_page: true},
+  }
+  // Page 2 (older): earlier voice conversation turns
+  const older = {
+    messages: [
+      message('v1', null, 'user', 'I want to exercise more.', 10),
+      message('v2', 'v1', 'assistant', 'Tell me why autonomy matters.', 20),
+      message('v3', 'v2', 'user', 'Personally, I think self-discipline brings freedom.', 30),
+    ],
+    page_info: {has_previous_page: false},
+  }
+  const window = {fetch: async (input) => {
+    const url = String(input)
+    if (url.includes('/api/auth/session')) return Response.json({accessToken: 'tok-123'})
+    if (url.includes('before=older')) return Response.json(older)
+    return Response.json(newest)
+  }}
+  runInNewContext(`(${installResponseCapture.toString()})()`, {
+    window, location: new URL('https://chatgpt.com/c/test'), URL, Request, Headers, AbortSignal, setTimeout: () => {},
+  })
+  window.__kkStartHistoryCapture('test')
+  for (let i = 0; i < 30 && window.__kkCapture.history.status !== 'finished'; i++) {
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  const result = window.__kkCapture.history
+  assert.equal(result.bridgedGaps, 1)
+  assert.equal(result.branchStatus, 'bridged-missing-parent')
+  assert.equal(result.completeness, 'unverified')
+  assert.equal(result.readableOutsideBranch, 0)
+  assert.deepEqual(Array.from(result.messages, item => `${item.role}: ${item.text}`), [
+    'user: I want to exercise more.',
+    'assistant: Tell me why autonomy matters.',
+    'user: Personally, I think self-discipline brings freedom.',
+    'assistant: 21-minute summary',
+  ])
+})
+
+test('skips abandoned alternate branch and bridges multiple omitted parent nodes in order', async () => {
+  const message = (id, parent_id, role, text, create_time) => ({
+    id, create_time, metadata: {parent_id}, author: {role}, content: {parts: [text]},
+  })
+  const newest = {
+    current_node: 'm6',
+    messages: [
+      message('m5', 'omitted-gap-2', 'user', 'Segment 3 user', 50),
+      message('m6', 'm5', 'assistant', 'Segment 3 assistant', 60),
+    ],
+    page_info: {start_cursor: 'p2', has_previous_page: true},
+  }
+  const middle = {
+    messages: [
+      message('m3', 'omitted-gap-1', 'user', 'Segment 2 user', 30),
+      message('m4', 'm3', 'assistant', 'Segment 2 assistant', 40),
+    ],
+    page_info: {start_cursor: 'p1', has_previous_page: true},
+  }
+  const oldest = {
+    messages: [
+      message('m1', null, 'user', 'Segment 1 user', 10),
+      message('alt', 'm1', 'assistant', 'Abandoned branch reply', 15),
+      message('m2', 'm1', 'assistant', 'Segment 1 assistant', 20),
+    ],
+    page_info: {has_previous_page: false},
+  }
+  const window = {fetch: async (input) => {
+    const url = String(input)
+    if (url.includes('/api/auth/session')) return Response.json({accessToken: 'tok-123'})
+    if (url.includes('before=p2')) return Response.json(middle)
+    if (url.includes('before=p1')) return Response.json(oldest)
+    return Response.json(newest)
+  }}
+  runInNewContext(`(${installResponseCapture.toString()})()`, {
+    window, location: new URL('https://chatgpt.com/c/test'), URL, Request, Headers, AbortSignal, setTimeout: () => {},
+  })
+  window.__kkStartHistoryCapture('test')
+  for (let i = 0; i < 30 && window.__kkCapture.history.status !== 'finished'; i++) {
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  const result = window.__kkCapture.history
+  assert.equal(result.bridgedGaps, 2)
+  assert.equal(result.branchStatus, 'bridged-missing-parent')
+  assert.equal(result.completeness, 'unverified')
+  assert.deepEqual(Array.from(result.messages, item => `${item.role}: ${item.text}`), [
+    'user: Segment 1 user',
+    'assistant: Segment 1 assistant',
+    'user: Segment 2 user',
+    'assistant: Segment 2 assistant',
+    'user: Segment 3 user',
+    'assistant: Segment 3 assistant',
+  ])
+})
+
+test('bridges detached segments whose mid-conversation node has parent_id null', async () => {
+  const message = (id, parent_id, role, text, create_time) => ({
+    id, create_time, metadata: {parent_id}, author: {role}, content: {parts: [text]},
+  })
+  const newest = {
+    current_node: 'summary',
+    messages: [
+      message('ask_duration', null, 'user', '我想知道这个对话我们做了多久', 90),
+      message('summary', 'omitted-bridge', 'assistant', '总时长：约 21 分钟', 100),
+    ],
+    page_info: {start_cursor: 'older', has_previous_page: true},
+  }
+  const older = {
+    messages: [
+      message('v1', null, 'user', 'I try to exercise every morning.', 10),
+      message('v2', null, 'assistant', 'Great! What keeps you consistent?', 20),
+      message('v3', 'v2', 'user', 'Personally, I think self-discipline matters.', 30),
+    ],
+    page_info: {has_previous_page: false},
+  }
+  const window = {fetch: async (input) => {
+    const url = String(input)
+    if (url.includes('/api/auth/session')) return Response.json({accessToken: 'tok-123'})
+    if (url.includes('before=older')) return Response.json(older)
+    return Response.json(newest)
+  }}
+  runInNewContext(`(${installResponseCapture.toString()})()`, {
+    window, location: new URL('https://chatgpt.com/c/test'), URL, Request, Headers, AbortSignal, setTimeout: () => {},
+  })
+  window.__kkStartHistoryCapture('test')
+  for (let i = 0; i < 30 && window.__kkCapture.history.status !== 'finished'; i++) {
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  const result = window.__kkCapture.history
+  assert.equal(result.branchStatus, 'bridged-missing-parent')
+  assert.equal(result.completeness, 'unverified')
+  assert.equal(result.readableOutsideBranch, 0)
+  assert.deepEqual(Array.from(result.messages, item => `${item.role}: ${item.text}`), [
+    'user: I try to exercise every morning.',
+    'assistant: Great! What keeps you consistent?',
+    'user: Personally, I think self-discipline matters.',
+    'user: 我想知道这个对话我们做了多久',
+    'assistant: 总时长：约 21 分钟',
+  ])
+})

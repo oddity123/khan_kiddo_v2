@@ -124,6 +124,23 @@ class MemoryServiceTest {
 
         assertTrue(memoryService.ensureMemoryForPoint(3L, "CHINESE_EXPRESSION").isEmpty());
         assertTrue(memoryService.ensureMemoryForPoint(3L, "UNKNOWN_POINT_XYZ").isEmpty());
+        assertTrue(memoryService.ensureMemoryForPoint(3L, "STRUCTURE_OTHER").isEmpty());
+        assertTrue(memoryService.ensureMemoryForPoint(3L, "COLLOCATION").isEmpty());
+        assertTrue(memoryService.ensureMemoryForPoint(3L, "UNCLASSIFIED").isEmpty());
+    }
+
+    @Test
+    void skipsNonMemoryTrackablePoints() {
+        insertAnalysis(5L, "ana-non-trackable", LocalDateTime.now(), List.of(
+                item("ana-non-trackable", 1L, "Sentence one.", "STRUCTURE_OTHER", "fix 1"),
+                item("ana-non-trackable", 2L, "Sentence two.", "COLLOCATION", "fix 2"),
+                item("ana-non-trackable", 3L, "Sentence three.", "LEXICAL_GAP", "fix 3"),
+                item("ana-non-trackable", 4L, "Sentence four.", "SENTENCE_LOOSE_AND", "fix 4"),
+                item("ana-non-trackable", 5L, "Sentence five.", "UNCLASSIFIED", "fix 5")));
+
+        List<Long> affected = memoryService.recordAnalysisHits(5L, "ana-non-trackable");
+        assertTrue(affected.isEmpty());
+        assertEquals(0L, memoryMapper.countAllByUserId(5L));
     }
 
     @Test

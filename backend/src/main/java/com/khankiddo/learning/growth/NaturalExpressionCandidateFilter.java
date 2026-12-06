@@ -2,14 +2,13 @@ package com.khankiddo.learning.growth;
 
 import com.khankiddo.learning.conversation.ErrorPointSpanSupport;
 import com.khankiddo.learning.knowledge.PointDictionary;
-import com.khankiddo.learning.knowledge.PointScoringSupport;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /**
- * 短表达积累候选过滤：{@code errorLevel == NATURAL} + 实质 suggestion / 可用 point 片段。
+ * 短表达积累候选过滤：{@code expressionCardEligible == true} + 实质 suggestion / 可用 point 片段。
  */
 @Component
 @RequiredArgsConstructor
@@ -22,7 +21,7 @@ public class NaturalExpressionCandidateFilter {
             return false;
         }
         var definition = pointDictionary.resolveOrFallback(item.getPointId());
-        if (!PointScoringSupport.isNatural(definition)) {
+        if (!definition.isExpressionCardEligible()) {
             return false;
         }
         return hasUsablePoint(item.getErrorPoint())

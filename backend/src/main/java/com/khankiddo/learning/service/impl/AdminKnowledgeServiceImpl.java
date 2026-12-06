@@ -128,6 +128,9 @@ public class AdminKnowledgeServiceImpl implements AdminKnowledgeService {
                 .catchAllLeaf(catchAllLeaf)
                 .globalFallback(PointDictionary.FALLBACK_POINT_ID.equals(point.pointId()))
                 .familyOtherLeaf(familyOtherLeaf)
+                .modelSelectable(point.isModelSelectable())
+                .memoryTrackable(point.isMemoryTrackable())
+                .expressionCardEligible(point.isExpressionCardEligible())
                 .build();
     }
 

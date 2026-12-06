@@ -51,6 +51,9 @@ export interface AdminPointLeafView {
   catchAllLeaf: boolean
   globalFallback: boolean
   familyOtherLeaf: boolean
+  modelSelectable: boolean
+  memoryTrackable: boolean
+  expressionCardEligible: boolean
 }
 
 export type AdminKnowledgeTreeType = 'channel' | 'family' | 'point'

@@ -85,5 +85,8 @@ public class AdminPointDictionaryResponse {
         private boolean catchAllLeaf;
         private boolean globalFallback;
         private boolean familyOtherLeaf;
+        private boolean modelSelectable;
+        private boolean memoryTrackable;
+        private boolean expressionCardEligible;
     }
 }

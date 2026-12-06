@@ -259,13 +259,32 @@ class HabitCardScorerTest {
         assertEquals("LEXICAL", result.actionCards().get(1).getHabitKey());
         assertTrue(result.actionCards().stream().noneMatch(c -> "PREP_FIXED".equals(c.getPointId())));
 
-        // 若 FAM_PREPOSITION 已占席位，则 COLLOCATION 不重复补位，避免冲突
+        // PREPOSITION_OTHER 也属 rare 仅分类不占 Top，因此不会生成 FAM_PREPOSITION 卡片，也不会阻止 COLLOCATION 补位
+        assertEquals(CardPolicy.RARE, dict.require("PREPOSITION_OTHER").cardPolicy());
         List<HabitScoreInput.ErrorHit> withPrepOther = new ArrayList<>(hits);
         withPrepOther.add(hit("PREPOSITION_OTHER", "BASIC", "in night → at night", "at night", "I work in night."));
         withPrepOther.add(hit("PREPOSITION_OTHER", "BASIC", "on morning → in the morning", "in the morning", "I run on morning."));
         HabitCardScorer.HabitScoreResult collisionChecked = scorer.score(new HabitScoreInput(withPrepOther));
-        assertTrue(collisionChecked.actionCards().stream().anyMatch(c -> "FAM_PREPOSITION".equals(c.getHabitKey())));
-        assertTrue(collisionChecked.actionCards().stream().noneMatch(c -> "COLLOCATION".equals(c.getHabitKey())));
+        assertTrue(collisionChecked.actionCards().stream().noneMatch(c -> "FAM_PREPOSITION".equals(c.getHabitKey())));
+        assertTrue(collisionChecked.actionCards().stream().anyMatch(c -> "COLLOCATION".equals(c.getHabitKey())));
+    }
+
+    @Test
+    void unknownAndUnclassifiedNeverEnterActionCardsAndMapToUnclassifiedFamily() {
+        PointDictionary dict = PointDictionary.loadFromClasspath("knowledge/point-dictionary-v1.json");
+        HabitCardScorer scorer = new HabitCardScorer(dict);
+
+        List<HabitScoreInput.ErrorHit> hits = List.of(
+                hit("NOT_A_POINT", "BASIC", "a → b", "b", "Sentence one."),
+                hit("UNCLASSIFIED", "STYLE", "c → d", "d", "Sentence two.")
+        );
+
+        HabitCardScorer.HabitScoreResult result = scorer.score(new HabitScoreInput(hits));
+
+        assertTrue(result.actionCards().isEmpty());
+        assertEquals(1, result.familyDistribution().size());
+        assertEquals("FAM_UNCLASSIFIED", result.familyDistribution().get(0).getFamilyId());
+        assertEquals(2, result.familyDistribution().get(0).getCount());
     }
 
     private static int sequence = 0;

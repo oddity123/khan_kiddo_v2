@@ -24,8 +24,11 @@ export const KNOWLEDGE_POINT_FIELD_HELP: Record<string, string> = {
   scoreProfile: '评分 profile 键，对应 performance-scoring.yml 中的权重配置。',
   titleZh: '一句人话规则标题，用于展示与家族卡副标题。',
   catchAllLeaf: '是否为兜底类叶子（含 *_OTHER、家族 other、WORD_FORM_POS）。',
-  globalFallback: '是否为全字典全局 fallback（STRUCTURE_OTHER）。',
+  globalFallback: '是否为全字典全局 fallback（UNCLASSIFIED）。',
   familyOtherLeaf: '是否为该家族的 otherPointId 兜底叶子。',
+  modelSelectable: '是否暴露给 Stage2 LLM 枚举列表（UNCLASSIFIED 为 false）。',
+  memoryTrackable: '是否沉淀并追踪到长期薄弱点记忆。',
+  expressionCardEligible: '是否具备短表达积累成长卡铸卡资格。',
 }
 
 export const KNOWLEDGE_CHANNEL_FIELD_HELP: Record<string, string> = {

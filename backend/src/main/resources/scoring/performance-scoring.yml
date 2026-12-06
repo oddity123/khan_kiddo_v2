@@ -34,6 +34,7 @@ app:
       PREPOSITION: 1.9
       WORD_FORM: 1.6
       PRONOUN: 1.5
+      FLUENCY: 1.5
       ARTICLE: 1.2
       PLURAL: 1.2
       REDUNDANCY: 1.1
@@ -61,6 +62,7 @@ app:
         weight-in-overall: 0.20
         profiles:
           - INCOMPLETE
+          - FLUENCY
           - REDUNDANCY
       lexical:
         weight-in-overall: 0.15

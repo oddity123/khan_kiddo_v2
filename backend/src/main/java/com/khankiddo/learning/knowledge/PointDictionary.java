@@ -14,13 +14,14 @@ import java.util.Map;
 
 public final class PointDictionary {
 
-    public static final String FALLBACK_POINT_ID = "STRUCTURE_OTHER";
+    public static final String FALLBACK_POINT_ID = "UNCLASSIFIED";
 
     private final String version;
     private final List<PointDiscriminator> discriminators;
     private final Map<String, PointDefinition> pointsById;
     private final Map<String, FamilyDefinition> familiesById;
     private final List<String> allPointIds;
+    private final List<String> modelSelectablePointIds;
 
     private PointDictionary(
             String version,
@@ -32,6 +33,10 @@ public final class PointDictionary {
         this.pointsById = Map.copyOf(pointsById);
         this.familiesById = Map.copyOf(familiesById);
         this.allPointIds = List.copyOf(pointsById.keySet());
+        this.modelSelectablePointIds = pointsById.values().stream()
+                .filter(PointDefinition::isModelSelectable)
+                .map(PointDefinition::pointId)
+                .toList();
     }
 
     public static PointDictionary loadFromClasspath(String classpathLocation) {
@@ -141,6 +146,18 @@ public final class PointDictionary {
 
     public List<String> allPointIds() {
         return allPointIds;
+    }
+
+    public List<String> modelSelectablePointIds() {
+        return modelSelectablePointIds;
+    }
+
+    public boolean isModelSelectable(String pointId) {
+        if (!StringUtils.hasText(pointId)) {
+            return false;
+        }
+        PointDefinition point = pointsById.get(pointId.trim());
+        return point != null && point.isModelSelectable();
     }
 
     public Map<String, PointDefinition> pointsById() {

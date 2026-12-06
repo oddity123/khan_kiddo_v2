@@ -220,6 +220,27 @@ class WeightedNaturalnessPerformanceScorerTest {
         assertThat(dilutedScoreIfUnfiltered).isGreaterThan(scoreWithFilteredNoise);
     }
 
+    @Test
+    void otherLeavesMatchOwnFamilyProfileAndUnclassifiedSkipsAccuracyPenalty() {
+        PerformanceScoringInput articleOther = new PerformanceScoringInput(
+                10, List.of(new PerformanceScoringInput.SentenceErrors(List.of("ARTICLE_OTHER"))));
+        PerformanceScoringInput articleSpecific = new PerformanceScoringInput(
+                10, List.of(new PerformanceScoringInput.SentenceErrors(List.of("ARTICLE_GENERIC_ZERO"))));
+        assertThat(scorer.score(articleOther)).isEqualTo(scorer.score(articleSpecific));
+
+        PerformanceScoringInput fluencyOther = new PerformanceScoringInput(
+                10, List.of(new PerformanceScoringInput.SentenceErrors(List.of("FLUENCY_OTHER"))));
+        PerformanceScoringInput fluencyIncomplete = new PerformanceScoringInput(
+                10, List.of(new PerformanceScoringInput.SentenceErrors(List.of("FLUENCY_INCOMPLETE"))));
+        PerformanceScoreResult fluencyOtherScore = scorer.score(fluencyOther);
+        assertThat(fluencyOtherScore.naturalness()).isEqualTo(98);
+        assertThat(fluencyOtherScore.fluency()).isGreaterThan(scorer.score(fluencyIncomplete).fluency());
+
+        PerformanceScoringInput unknownPoint = new PerformanceScoringInput(
+                10, List.of(new PerformanceScoringInput.SentenceErrors(List.of("NOT_A_REAL_POINT"))));
+        assertThat(scorer.score(unknownPoint).accuracy()).isEqualTo(98);
+    }
+
     /** 25 句 / 5 处轻错（真正高分段好学生样本） */
     private static PerformanceScoringInput sparseLightQueue() {
         return new PerformanceScoringInput(25, List.of(
@@ -335,6 +356,7 @@ class WeightedNaturalnessPerformanceScorerTest {
         weights.put("PREPOSITION", 1.9);
         weights.put("WORD_FORM", 1.6);
         weights.put("PRONOUN", 1.5);
+        weights.put("FLUENCY", 1.5);
         weights.put("ARTICLE", 1.2);
         weights.put("PLURAL", 1.2);
         weights.put("REDUNDANCY", 1.1);
@@ -347,7 +369,7 @@ class WeightedNaturalnessPerformanceScorerTest {
         dims.put("accuracy", dimension(0.25, List.of(
                 "TENSE", "AGREEMENT", "PREPOSITION", "STRUCTURE", "CLAUSE",
                 "PLURAL", "ARTICLE", "PRONOUN", "WORD_FORM")));
-        dims.put("fluency", dimension(0.20, List.of("INCOMPLETE", "REDUNDANCY")));
+        dims.put("fluency", dimension(0.20, List.of("INCOMPLETE", "FLUENCY", "REDUNDANCY")));
         dims.put("lexical", dimension(0.15, List.of("WORD_CHOICE", "COLLOCATION")));
         return dims;
     }

@@ -171,6 +171,9 @@ function pointFields(point: AdminPointLeafView): DetailField[] {
     field('catchAllLeaf', point.catchAllLeaf ? '是' : '否', KNOWLEDGE_POINT_FIELD_HELP),
     field('globalFallback', point.globalFallback ? '是' : '否', KNOWLEDGE_POINT_FIELD_HELP),
     field('familyOtherLeaf', point.familyOtherLeaf ? '是' : '否', KNOWLEDGE_POINT_FIELD_HELP),
+    field('modelSelectable', point.modelSelectable ? '是' : '否', KNOWLEDGE_POINT_FIELD_HELP),
+    field('memoryTrackable', point.memoryTrackable ? '是' : '否', KNOWLEDGE_POINT_FIELD_HELP),
+    field('expressionCardEligible', point.expressionCardEligible ? '是' : '否', KNOWLEDGE_POINT_FIELD_HELP),
   ]
 }
 
