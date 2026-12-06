@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ChatDotRound, Clock, Collection, DataAnalysis, House, Message, SwitchButton, Tickets, User, VideoPlay,} from '@element-plus/icons-vue'
+import {ChatDotRound, Clock, DataAnalysis, House, Message, SwitchButton, Tickets, User, VideoPlay,} from '@element-plus/icons-vue'
 import {ElMessage} from 'element-plus'
 import {storeToRefs} from 'pinia'
 import {onBeforeUnmount, onMounted, ref, watch} from 'vue'
@@ -33,11 +33,6 @@ function isAnalysisActive() {
 
 function isMoreActive() {
   return isActive('/feedback') || isActive('/login') || isActive('/register')
-}
-
-function onPending(feature: string) {
-  ElMessage.info(`${feature}功能迁移中，敬请期待`)
-  moreOpen.value = false
 }
 
 function onAnalysisCommand(command: string) {
@@ -156,11 +151,6 @@ onBeforeUnmount(() => {
             成长卡
           </router-link>
 
-          <a class="nav-link" href="#" @click.prevent="onPending('句子笔记本')">
-            <el-icon><Collection /></el-icon>
-            笔记本
-          </a>
-
           <router-link
             to="/feedback"
             class="nav-link"
@@ -214,10 +204,6 @@ onBeforeUnmount(() => {
         <el-icon><Clock /></el-icon>
         分析历史
       </router-link>
-      <a class="tabbar-sheet-item" href="#" @click.prevent="onPending('句子笔记本')">
-        <el-icon><Collection /></el-icon>
-        笔记本
-      </a>
       <router-link
         to="/feedback"
         class="tabbar-sheet-item"

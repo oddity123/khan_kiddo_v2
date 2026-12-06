@@ -10,10 +10,10 @@ export interface SignupFromStore {
 
 function browserStore(): SignupFromStore | null {
   try {
-    if (typeof sessionStorage === 'undefined') {
+    if (typeof localStorage === 'undefined') {
       return null
     }
-    return sessionStorage
+    return localStorage
   } catch {
     return null
   }

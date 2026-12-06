@@ -17,7 +17,9 @@ export interface FunnelEventPayload {
   voiceSessionId?: number
 }
 
-/** 计数失败不影响主流程。游客请求不带 token 也能记。 */
+/** 计数失败不影响主流程；游客不带 token 也能记，失效 token 也不因埋点打断当前页面。 */
 export function trackFunnelEvent(payload: FunnelEventPayload): void {
-  void http.post('/api/funnel/events', payload).catch(() => undefined)
+  void http
+    .post('/api/funnel/events', payload, {skipAuthExpiredHandler: true})
+    .catch(() => undefined)
 }
