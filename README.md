@@ -1,244 +1,115 @@
 # Khan Kiddo v2
 
-> 把你和 ChatGPT 的**英语口语对话**，变成一份可量化、可复盘的学习诊断报告。
+> 把你和 ChatGPT 的**英语口语对话**，变成一份可量化、可复盘、能持续追踪进步的学习闭环。
 
-线上站点：[khankiddo.top](https://khankiddo.top)
+线上体验：[khankiddo.top](https://khankiddo.top) ｜ 浏览器扩展：[Chrome Web Store](https://chromewebstore.google.com/detail/khan-kiddo/clgpfpccbjceihdjcpacihfmgenhaggj) · [Edge 扩展商店](https://microsoftedge.microsoft.com/addons/detail/khan-kiddo/pmbinepmifhmejifegcdmnjcdojpmoao)
 
-粘贴（或用浏览器扩展一键导入）一段 ChatGPT 语音对话字幕，Khan Kiddo 会逐句找出你的语法与表达问题、给出改写建议、算出自然度得分，并把所有错句沉淀成可检索的个人语料库 —— 之后你可以直接向 AI 助手提问「我最近最常犯的时态错误是什么」。
-
-技术栈：**Java 21 + Spring Boot 3.5 + LangChain4j + MyBatis-Plus + MySQL 8 + Qdrant** ｜ **Vue 3 + Vite + TypeScript** ｜ **Chrome MV3 扩展**
+和 ChatGPT 练完口语后，只需要粘贴对话字幕或通过浏览器扩展一键导入，Khan Kiddo 会逐句诊断语法与表达问题、针对中文卡壳句给出地道英文说法、按确定性规则给出自然度得分，并把错句、表达卡与薄弱点沉淀为可检索、可复练的个人学习系统。
 
 <img width="1536" height="1024" alt="khan-kiddo-product-infographic-fog-desk-v5-landscape-locked" src="https://github.com/user-attachments/assets/98e3fde6-8bd8-41e2-bd0a-9b66a19f02de" />
 
 ---
 
-## 核心亮点
-
-### 1. 三阶段 LLM 流水线，SSE 全程流式
-
-对话分析不是"一个 prompt 打包丢给大模型"，而是拆成职责单一、可分别换模型的阶段（`conversation/ConversationAnalysisPipeline.java`）：
+## 学习闭环一览
 
 ```mermaid
 flowchart LR
-    A[原始字幕] --> B["Stage 1 对话分离<br/>Doubao（与默认 Bean 同模型）"]
-    B --> C{语种路由}
-    C -->|中文句| D["中文表达建议<br/>词汇缺口 / 整句改写"]
-    C -->|英文句| E["Stage 2 语法分析<br/>用户可选模型 · 流式"]
-    D --> F["Stage 3 教育总结<br/>Markdown 诊断报告"]
-    E --> F
-    F --> G["本地规则算分"]
-    G --> H["MySQL 持久化 + Qdrant 索引"]
+    A[ChatGPT 口语对话] --> B[浏览器扩展一键导入 / 粘贴字幕]
+    B --> C[多维诊断报告与逐句改写]
+    C --> D[成长卡沉淀]
+    C --> E[薄弱点记忆归并]
+    E --> F[今日复练推荐 & Prompt]
+    F -->|回到 ChatGPT 开练| A
+    C -->|再次导入分析| G[自动回检掌握度变化]
 ```
-
-<img width="2400" alt="wechat_longscreenshot_2026-08-01_124452_816" src="https://github.com/user-attachments/assets/72be6ba9-43ea-4562-93ea-a76cb72fda5d" />
-
-
-| 阶段        | 职责                                  | 模型                                    | 设计要点                                      |
-| --------- | ----------------------------------- | ------------------------------------- | ----------------------------------------- |
-| Stage 1   | 字幕 → 结构化 `user`/`assistant` 消息，拆分多句 | 与 `langchain4j.open-ai.chat-model` 同模型（默认 `DOUBAO_MODEL_NAME`） | 只做结构化不改写内容；`json_schema` + `strict` 保证可解析 |
-| Stage 1.5 | 中文句生成英文表达建议                         | 用户所选模型                                | 区分「不会这个词」还是「不会这句话」                        |
-| Stage 2   | 英文句语法/表达错误检测                        | 用户所选模型                                | 超过 15 句自动切批处理（batch 5、并发 5）               |
-| Stage 3   | 中文 Markdown 诊断报告                    | 用户所选模型                                | 报告由 LLM 写，**分数由本地规则算**                    |
-
-
-Stage 2/3 可选 `doubao-seed` / `qwen-plus` / `glm-5.2`（`app.llm.models`），Stage 1 不受影响 —— 换模型不会动摇结构化解析这一层。
-
-### 2. 得分不交给 LLM
-
-综合自然度得分由 `conversation/scoring/WeightedNaturalnessPerformanceScorer.java` 按 `resources/scoring/performance-scoring.yml` 本地计算。LLM 只负责发现问题与写解释，**数字部分完全确定、可复现、可审计**。
-
-**输入**：英文练习句数 + 每句错误的 `scoreProfile`（由知识点 `pointId` 查字典）。无错误时四维与综合分均为满分 **98**（区间 45–98）。
-
-**四维各自计分**（只看该维度绑定的错误类型）：
-
-1. 句内按错误类型累加权重，单句上限 6.0
-2. 密度扣分：`penalty = 34 × (1 − exp(−0.22 × 总加权扣分 / (句数 + 2)))`
-3. 得分：`98 − penalty`；含 FATAL 级错误句再扣 `(严重句数 / 有效句数) × 4`
-4. **仅自然度维度**：含自然度类错误的句子额外扣 `(自然度句数 / 有效句数) × 5`
-5. 四舍五入后夹到 45–98
-
-**综合分**（加权平均）：
-
-| 维度 | 权重 | 主要错误类型 |
-| ---- | ---- | ------------ |
-| 表达自然 | 40% | 搭配、用词、冗余（中文表达走独立知识卡通道，不计入语法家族 Top） |
-| 语法准确 | 25% | 时态、一致、介词、结构、从句、冠词等 |
-| 文本流畅 | 20% | 不完整、冗余 |
-| 词汇表达 | 15% | 用词、搭配 |
-
-短对话用「句数 + 2」平滑密度分母，避免一两句就暴跌；各类型权重与维度绑定见 `performance-scoring.yml`（改后重启生效）。
-
-### 3. 个人错句 RAG 复盘助手
-
-每次分析产生的错句会异步向量化写入 Qdrant（通义 `text-embedding-v3`，1024 维），按 `userId` 隔离。`/conversation/grammar-rag` 页面是一个 Agentic RAG 助手（LangChain4j AiService + Tools）：
-
-- `grammarLearningDbTools` — 从 MySQL 取错误类型统计、样例、练习概览
-- `grammarErrorSemanticSearchTools` — 语义检索历史相似错句（minScore 0.55，top 8）
-- ChatMemory 走 Caffeine LRU，每用户 20 条消息窗口
-
-**未配置 Qdrant 也能用**：语义检索工具优雅降级为"未启用"提示，数据库统计工具照常工作。
-
-<img width="1274" height="778" alt="image" src="https://github.com/user-attachments/assets/2c09c599-24f7-440e-bfbb-dcf0f6b2130f" />
-
-
-### 4. Chrome 扩展一键导入 ChatGPT 字幕
-
-`extension/` 是一个 MV3 扩展，在 ChatGPT 公开分享页注入浮动按钮，直接抓取 Voice 转写字幕（`parts[].content_type === "audio_transcription"`）导入到分析页。
-
-关键设计：**扩展不接触后端**。它调用 `GET https://chatgpt.com/backend-api/share/{id}` 走用户本机网络，把格式化文本写入前端 `sessionStorage`，最终由用户在页面上点「开始分析」才发起请求 —— 扩展无需任何 Khan Kiddo 凭证。
-
-已上架 [Chrome Web Store](https://chromewebstore.google.com/detail/khan-kiddo/clgpfpccbjceihdjcpacihfmgenhaggj) 与 [Edge 扩展商店](https://microsoftedge.microsoft.com/addons/detail/khan-kiddo/pmbinepmifhmejifegcdmnjcdojpmoao)。
-
-### 5. 免标注的"分析漂移"评测
-
-LLM 输出不稳定是这类产品的核心风险。`backend/src/test/resources/eval/drift/` 提供了一套**不需要标准答案**的度量：同一段对话连跑 N 次，量化分数极差、σ、句数波动、错误类型 Jaccard、句子翻转率，裁决为 STABLE / MODERATE / HIGH_DRIFT。
-
-度量内核 `DriftStatistics` 不依赖 LLM/Spring，随 `mvn test` 常规运行；真实调模型的 harness 需显式 `-Ddrift=true` 解锁，不会偷偷烧额度。
-
-### 6. Stage2 黄金集准确性评测
-
-`backend/src/test/resources/eval/golden/` 冻结迷你黄金集（clear-error / confusable / legit-spoken），对比线上 Stage2 的检出与 `pointId` 命中。度量内核 `GoldenStatistics` 随常规 `mvn test`；真实跑模型需 `-Dgolden=true`（见该目录 `README.md`）。设计与本期结论见 `docs/achieved/golden-set/`。
 
 ---
 
+## 核心特性
 
+### 1. 多维口语诊断与确定性评分
 
-## 快速开始
+- **中英双轨诊断**：自动识别对话角色与语种——英文句逐句排查语法与地道表达问题并给出流式改写建议；中文卡壳句区分「不会这个词」与「不会这句话」，补全地道表达。
+- **客观可复现的评分**：大模型只负责发现问题和给出建议，综合得分与「表达自然 / 语法准确 / 文本流畅 / 词汇表达」四维评分由本地确定性规则计算，不随大模型波动，方便长期横向对比进步。
+- **多模型可选**：支持在分析前切换不同大模型进行诊断（同时支持未登录访客直接体验）。
 
-
-
-### 前置条件
-
-JDK 21（Temurin）、MySQL 8、Node.js 18+、一个**豆包 API Key**（[火山方舟](https://console.volcengine.com/ark)）。
-
-### 1. 数据库
-
-```bash
-mysql -u root -p < backend/src/main/resources/sql/DDL.sql
-```
-
-DDL 全部 `IF NOT EXISTS`，可重复执行。
-
-### 2. 环境变量
-
-```bash
-cp .env.example .env    # 填写 DB_PASSWORD、DOUBAO_API_KEY、JWT_SECRET
-```
-
-> **Spring Boot 不会自动读** `.env`，启动前必须手动加载：
->
-> ```bash
-> set -a && source .env && set +a
-> ```
-
-
-
-### 3. 后端（`:8080`）
-
-```bash
-./mvn.sh -q compile          # 包装脚本锁定 Java 21 并自动指向 backend/pom.xml
-./mvn.sh spring-boot:run
-```
-
-验证：`curl http://localhost:8080/api/health`
-
-`dev` profile 会自动创建管理员账号 `admin` **/** `admin123`（`test`/`prod` 下禁用）。
-
-### 4. 前端（`:5173`）
-
-```bash
-cd frontend && npm install && npm run dev
-```
-
-Vite 已把 `/api/*` 代理到 `http://localhost:8080`，开箱即用。
-
-### 5. 浏览器扩展（可选）
-
-```bash
-cd extension && npm install
-npm run build -- --mode development   # 指向 localhost，允许改站点
-```
-
-Chrome → 扩展管理 → 加载已解压的扩展 → 选 `extension/dist`。详见 `[extension/README.md](extension/README.md)`。
+> **【截图占位 1：分析诊断报告】**
+> 建议截取 `/conversation/analyses/:id` 页面，展示综合得分、四维雷达/分项、错误分布与逐句改写建议。
+> <!-- TODO: 在此处粘贴「分析诊断报告」截图 -->
 
 ---
 
+### 2. 薄弱点记忆与「今日复练」闭环
 
+单次纠正很容易转头就忘，Khan Kiddo 会跨对话持续追踪你的真实短板：
 
-## 必读约定
-
-踩过的坑，按重要性排序：
-
-
-| 约定                                                     | 原因                                                                                                       |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| **用** `./mvn.sh`**，不要直接** `mvn`                        | 脚本锁定 Java 21；机器上可能有 JDK 8。`./mvn.sh -version` 应显示 21.x                                                   |
-| `pom.xml` **在** `backend/`**，根目录没有 pom**               | 前后端分离结构，根目录只有包装脚本                                                                                        |
-| **启动前** `source .env`                                  | Spring Boot 不读 `.env` 文件                                                                                 |
-| `DOUBAO_API_KEY` **是硬需求**                              | Stage 1 分离与 LangChain4j 默认 Bean 共用豆包 Key/模型。缺 Key 时 `/api/conversation/llm-models` 返回空、分析必然失败                                   |
-| **RAG 需要** `enabled=true` **+** `QWEN_API_KEY` **+** `QDRANT_HOST` | 见 `OnGrammarErrorRagCondition`；`app.grammar-error-rag.enabled=false` 或缺 Key/Host 则整条向量链路不装配，错句不写入 Qdrant |
-| **Qdrant 用 gRPC 端口 6334**，不是 6333                      | 6333 是 REST/Dashboard                                                                                    |
-| **不要设** `LOGGING_LEVEL=INFO`                           | 与 Spring Boot 3 的配置绑定冲突，直接导致启动失败。用 `LOGGING_LEVEL_ROOT`                                                  |
-| **Nginx 反代必须** `proxy_buffering off`                   | 否则 SSE 流式分析全程无输出，直到超时                                                                                    |
-| `prod` **profile 无默认值兜底**                              | `ProductionEnvironmentValidator` 强校验 `DB_URL`、`DB_PASSWORD`、`JWT_SECRET`（≥32 字符）、`DOUBAO_API_KEY`，缺一启动失败 |
-
+- **自动归并沉淀**：每次分析结束后，系统会自动将反复出现的语法/表达问题归并为个人「薄弱点记忆」，记录命中频次与掌握进度。
+- **每日推荐 & 防泄题 Prompt**：每天根据遗忘曲线与近期频率推荐最值得练的薄弱点，一键生成可直接发给 ChatGPT 的英语陪练 Prompt，引导你在真实对话中自然练到目标表达而不提前泄题。
+- **自动回检**：在 ChatGPT 练完并再次导入分析后，系统自动回检本次对话是否命中并正确使用了目标薄弱点，动态更新掌握状态。
 
 ---
 
+### 3. 成长卡与间隔复习
 
+- **自动铸卡 + 手动收藏**：每次诊断会自动将高价值的地道表达与高频坏习惯铸造为「成长卡」（也支持在报告页一键收藏任意句子建议）。
+- **轻量闪卡复习**：在「成长卡复习」页按「今日到期」或「随机 5 张」翻面巩固，根据掌握程度评分，自动安排下一次复习时间。
 
-## 功能与页面
+> **【截图占位 2：成长卡复习】**
+> 建议截取 `/review/cards` 页面，展示翻转卡片与复习评分界面。
+> <!-- TODO: 在此处粘贴「成长卡复习」截图 -->
 
+---
 
-| 页面       | 路径                           | 说明                               | 需登录 |
-| -------- | ---------------------------- | -------------------------------- | --- |
-| 首页       | `/`                          | 产品介绍；登录后展示近 7 天句子数、累计优化点、高频错误类型  | –   |
-| **对话分析** | `/conversation/analyze`      | 粘贴或扩展导入字幕 → 选模型 → SSE 实时进度与逐句预览  | 是   |
-| 分析报告     | `/conversation/analyses/:id` | 综合得分、分项维度、错误类型饼图、中文表达翻转卡片、逐句改写建议 | 是   |
-| 历史记录     | `/conversation/analyses`     | 关键词搜索、分页、得分条、删除（同步清理向量）          | 是   |
-| **复盘助手** | `/conversation/grammar-rag`  | 基于个人历史错句的流式 RAG 问答               | 是   |
-| 登录 / 注册  | `/login` `/register`         | JWT，支持 redirect 回跳               | –   |
-| 留言反馈     | `/feedback`                  | Markdown 编辑 + 实时预览               | –   |
+### 4. 复盘中心与个人错句 AI 助手
 
+- **学习数据全景**：在「复盘中心」一页查看累计练习句数、近 7 天变化趋势、活跃热力图、高频优化类型分布与薄弱点进度。
+- **个人错句 AI 复盘助手**：内置结合数据库统计与历史错句向量检索的流式 AI 助手，你可以直接用自然语言提问（例如「我最近最常犯的时态错误是什么」「帮我总结最近几周的介词问题」），获得基于真实练习记录的复盘回答。
 
+> **【截图占位 3：复盘中心与 AI 复盘助手】**
+> 建议截取 `/review` 页面（可包含图表统计、薄弱点列表或 AI 复盘对话抽屉）。
+> <!-- TODO: 在此处粘贴「复盘中心与 AI 复盘助手」截图 -->
 
+---
 
-## 测试
+### 5. 浏览器扩展无缝衔接 ChatGPT
 
-```bash
-./mvn.sh -q test                    # H2 内存库（test profile），不调真实 LLM
-cd frontend && npm run build        # vue-tsc 类型检查 + 生产构建
-```
+提供官方 Chrome / Edge 扩展，把采集对话与回看报告连成一线：
 
-`DriftStatistics` / `GoldenStatistics` 比对内核随常规 `mvn test` 跑；下面两个 harness **会消耗真实 LLM 额度**，需显式解锁。
+- **账号授权与一键分析**：通过安全配对页连接 Khan Kiddo 账号后，可在 ChatGPT 对话页直接读取历史对话并一键发起后台异步分析，任务完成后直达诊断报告。
+- **公开分享页零凭证导入**：在 ChatGPT 公开分享页点击浮动按钮或弹窗粘贴链接，即可自动抓取 Voice 转写字幕并填入分析页，无需扩展持有任何凭证。
 
-漂移评测（稳定性，免标注）：
+> **【截图占位 4（可选）：浏览器扩展弹窗】**
+> 如需展示插件采集/一键分析交互，可在此补充扩展弹窗截图。
+> <!-- TODO: 可选，在此处粘贴「浏览器扩展」截图 -->
 
-```bash
-cd backend
-export $(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' ../.env | grep -v '&' | xargs)
-./mvn.sh -q test -Dspring.profiles.active=test \
-    -Ddrift=true -Ddrift.runs=5 -Dtest=ConversationDriftHarness
-```
+---
 
-报告：`backend/target/drift-report/drift-<时间戳>.md`。语料：`backend/src/test/resources/eval/drift/conversations/*.txt`，详见 [drift README](backend/src/test/resources/eval/drift/README.md)。
+## 主要页面一览
 
-黄金集评测（Stage2 准确性，需标准答案）：
+| 页面 | 路径 | 说明 | 需登录 |
+| --- | --- | --- | --- |
+| 首页 | `/` | 产品介绍；登录后展示近期练习概览与核心指标 | – |
+| **对话分析** | `/conversation/analyze` | 粘贴或扩展导入字幕、选择模型、SSE 实时流式预览 | 访客可体验 |
+| **分析报告** | `/conversation/analyses/:id` | 综合得分、四维评分、错误分布、中文表达卡片与逐句改写 | 是 |
+| 历史记录 | `/conversation/analyses` | 关键词搜索、分页浏览、得分概览与删除 | 是 |
+| **复盘中心** | `/review` | 学习趋势、高频错误分布、热力图、薄弱点管理与 AI 复盘助手 | 是 |
+| **成长卡复习** | `/review/cards` | 今日到期 / 随机抽卡翻面巩固与间隔评分 | 是 |
+| 扩展授权 | `/extension/connect` | 浏览器扩展账号连接与凭证授权页 | 是 |
+| 留言反馈 | `/feedback` | 产品体验建议与问题反馈 | – |
 
-```bash
-cd backend
-export $(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' ../.env | grep -v '&' | xargs)
-./mvn.sh -q test -Dspring.profiles.active=test \
-    -Dgolden=true -Dtest=ConversationGoldenHarness
-```
+---
 
-可选 `-Dgolden.modelId=<id>` 指定 Stage2 模型。报告：`backend/target/golden-report/golden-<时间戳>.md`。主集 3 case（clear-error / confusable / legit-spoken）在 `backend/src/test/resources/eval/golden/cases/`，详见 [golden README](backend/src/test/resources/eval/golden/README.md)。
+## 技术栈
 
+**Java 21 + Spring Boot 3.5 + LangChain4j + MyBatis-Plus + MySQL 8 + Qdrant** ｜ **Vue 3 + Vite + TypeScript + Element Plus** ｜ **Chrome MV3 扩展**
 
-## 相关文档
+---
 
-- [DEPLOY.md](DEPLOY.md) — 部署与运维
+## 开发、部署与相关文档
+
+本地搭建、环境变量说明、架构细节、质量评测与一键部署脚本使用方式已拆分为独立文档：
+
+- [DEVELOPMENT.md](DEVELOPMENT.md) — 本地开发、环境配置、架构概要、测试评测与部署指南
+- [extension/README.md](extension/README.md) — 浏览器扩展构建与使用说明
+- [.env.example](.env.example) — 全量环境变量模板（含详细注释）
 - [AGENTS.md](AGENTS.md) — AI 编码助手的项目约定
-- [extension/README.md](extension/README.md) — 扩展构建与使用
-- [.env.example](.env.example) — 全量环境变量（带详细注释）
-
