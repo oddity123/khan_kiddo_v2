@@ -3,7 +3,7 @@ import {onMounted} from 'vue'
 
 import {signalPrerenderReady} from '@/utils/prerender'
 
-const updatedAt = '2026 年 8 月 15 日'
+const updatedAt = '2026 年 12 月 12 日'
 
 onMounted(() => {
   signalPrerenderReady()
@@ -17,7 +17,8 @@ onMounted(() => {
         <p class="eyebrow">Browser extension · Privacy</p>
         <h1>Khan Kiddo 浏览器扩展隐私政策</h1>
         <p class="hero-lead">
-          我们把数据边界写清楚：扩展只在你主动操作后，读取指定的 ChatGPT 公开分享内容，并将其导入 Khan Kiddo 分析页。
+          我们把数据边界写清楚：扩展只在你主动操作后，读取指定的 ChatGPT 公开分享内容并导入 Khan Kiddo
+          分析页；在你主动连接账号后，也可拉取今日练习并将其填入当前 ChatGPT 输入框。
         </p>
         <div class="hero-meta">
           <span>生效及更新日期：{{ updatedAt }}</span>
@@ -27,7 +28,7 @@ onMounted(() => {
       <div class="purpose-card" aria-label="扩展单一用途">
         <span class="purpose-number">01</span>
         <p>扩展的单一用途</p>
-        <strong>导入用户指定的公开对话，帮助用户发起英语学习分析。</strong>
+        <strong>连接 ChatGPT 与 Khan Kiddo，导入指定公开对话以发起英语学习分析，并按用户指令填入今日练习。</strong>
       </div>
     </header>
 
@@ -36,8 +37,8 @@ onMounted(() => {
         <p class="summary-title">快速摘要</p>
         <ul>
           <li><span>主动触发</span>不会在后台持续扫描网页</li>
-          <li><span>公开内容</span>不读取 ChatGPT 密码或登录 Cookie</li>
-          <li><span>临时传递</span>导入内容被分析页读取后即从会话缓存移除</li>
+          <li><span>边界清晰</span>不读取 ChatGPT 密码或登录 Cookie</li>
+          <li><span>可控存储</span>导入内容用后即删；账号凭证可随时断开清除</li>
           <li><span>用途限定</span>不出售数据，不用于个性化广告</li>
         </ul>
         <router-link to="/feedback" class="contact-link">隐私问题与数据请求 →</router-link>
@@ -66,12 +67,12 @@ onMounted(() => {
               <p>分享标题、用户与助手的文本消息、Voice 转写字幕、消息数量及导入时间。</p>
             </div>
             <div>
-              <h3>本地偏好</h3>
-              <p>你是否同意扩展数据说明；开发调试版本还可能保存你主动填写的测试站点地址。</p>
+              <h3>账号连接与练习数据</h3>
+              <p>当你主动点击“连接账号”并完成授权后，扩展会在浏览器本地保存 Khan Kiddo 扩展访问令牌、用户名及过期时间，用于拉取你的今日练习目标与词汇提示词，并临时记录标签页练习会话状态（最长保留 12 小时）。</p>
             </div>
             <div>
-              <h3>必要的服务日志</h3>
-              <p>当你访问 Khan Kiddo 网站时，服务器可能产生时间、请求状态、IP 地址等安全与运行日志。</p>
+              <h3>本地偏好与必要服务日志</h3>
+              <p>你是否同意扩展数据说明（开发调试版本还可能保存测试站点地址）；当你访问或通过扩展请求 Khan Kiddo 网站时，服务器可能产生时间、请求状态、IP 地址等安全与运行日志。</p>
             </div>
           </div>
           <div class="notice">
@@ -86,19 +87,19 @@ onMounted(() => {
           <ol class="flow-list">
             <li>
               <span>1</span>
-              <div><strong>你主动发起</strong><p>粘贴公开分享链接，或在公开分享页点击“导入到 Khan Kiddo”。</p></div>
+              <div><strong>你主动发起</strong><p>粘贴公开分享链接或在公开分享页点击“导入到 Khan Kiddo”，或主动点击“连接账号”以获取今日练习。</p></div>
             </li>
             <li>
               <span>2</span>
-              <div><strong>扩展在本机整理内容</strong><p>扩展从 ChatGPT 公共分享接口获取 JSON，并在浏览器内提取标题和对话文本。</p></div>
+              <div><strong>扩展在本机整理与通信</strong><p>导入分享时从 ChatGPT 公共分享接口获取 JSON 并在浏览器内提取标题和对话文本；已连接账号时通过 HTTPS 向 khankiddo.top 请求你的今日练习。</p></div>
             </li>
             <li>
               <span>3</span>
-              <div><strong>临时交给分析页</strong><p>内容被写入 khankiddo.top 分析页的会话缓存；页面读取后会立即移除该缓存项。</p></div>
+              <div><strong>按指令写入目标页面</strong><p>分享内容被写入 khankiddo.top 分析页的会话缓存并在读取后立即移除；点击填入今日练习时，提示词会填入当前激活的 ChatGPT 输入框，由你确认后手动发送。</p></div>
             </li>
             <li>
               <span>4</span>
-              <div><strong>由你决定是否分析</strong><p>只有你继续点击“开始分析”后，内容才会提交到 Khan Kiddo 服务端和所选 AI 服务。</p></div>
+              <div><strong>由你决定是否分析或断开</strong><p>只有你继续点击“开始分析”后，内容才会提交到 Khan Kiddo 服务端和所选 AI 服务；你可随时在弹窗点击“断开”，撤销并清除本地扩展凭证。</p></div>
             </li>
           </ol>
         </section>
@@ -122,6 +123,8 @@ onMounted(() => {
           <h2>存储期限与删除</h2>
           <ul class="policy-list">
             <li>扩展不会持久保存导入的对话正文；分析页读取后会从会话缓存移除。</li>
+            <li>账号连接凭证（访问令牌、用户名与过期时间）仅保存在浏览器扩展本地存储中；在弹窗点击“断开”时会撤销并清除，卸载扩展也会一并移除。</li>
+            <li>今日练习的标签页会话映射仅临时保存在本地存储中，最长保留 12 小时后自动清理。</li>
             <li>未登录体验的分析结果不会进入账号历史记录；页面刷新后可能无法恢复。</li>
             <li>登录用户主动保存或产生的分析记录，会保留在账号中，直至用户在历史记录中删除。</li>
             <li>同意状态会保存在浏览器扩展本地存储中；你可以在扩展弹窗取消同意，或卸载扩展以移除。</li>
