@@ -4,13 +4,17 @@
 
 技术栈：Vue 3、Vite、TypeScript、Pinia、Vue Router、Element Plus。
 
-## 命令
+## 环境与命令
+
+- Node 版本要求：**`v22.23.1`**（`npm test` 使用 `--experimental-strip-types`，需 Node 22+；执行前先切换 `nvm use 22.23.1`）
 
 ```bash
 cd /Users/oddity/workspace/khan_kiddo_v2/frontend
+nvm use 22.23.1
 npm install
 npm run dev      # http://localhost:5173
 npm run build
+npm test
 ```
 
 ## API
