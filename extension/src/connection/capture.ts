@@ -1,4 +1,4 @@
-// Serialized as a standalone MAIN-world document_start script in development only.
+// Serialized as a standalone MAIN-world document_start script.
 // Exposes window.__kkStartHistoryCapture(conversationId) for on-demand reads without reload.
 export function installResponseCapture() {
   const startHistoryCapture = (target: string) => {

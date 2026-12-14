@@ -80,9 +80,12 @@ export default defineConfig(({mode}) => {
             mergeWebOriginHostPermission(manifest, webOrigin)
           } else {
             configureDevelopmentPermissions(manifest)
-            writeFileSync(resolve(__dirname, 'dist/connection-capture.js'), `(${installResponseCapture.toString()})();`, 'utf8')
-            ;(manifest.content_scripts as unknown[]).push({matches: ['https://chatgpt.com/*'], js: ['connection-capture.js'], run_at: 'document_start', world: 'MAIN'})
           }
+          writeFileSync(
+              resolve(__dirname, 'dist/connection-capture.js'),
+              `(${installResponseCapture.toString()})();`,
+              'utf8',
+          )
           writeFileSync(
               resolve(__dirname, 'dist/manifest.json'),
               `${JSON.stringify(manifest, null, 2)}\n`,

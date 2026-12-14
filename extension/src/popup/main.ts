@@ -5,12 +5,7 @@ import {mountConnectionProbe} from '../connection/popup'
 import {mountDailyPractice} from '../connection/dailyPracticePopup'
 
 const dailyPractice = mountDailyPractice()
-
-if (import.meta.env.MODE !== 'production') {
-  mountConnectionProbe()
-} else {
-  document.querySelector<HTMLDetailsElement>('#shareSection')!.open = true
-}
+mountConnectionProbe()
 
 const originRow = document.getElementById('originRow') as HTMLDetailsElement
 const webOriginInput = document.getElementById('webOrigin') as HTMLInputElement
