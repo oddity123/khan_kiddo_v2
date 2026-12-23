@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ChatDotRound, Clock, Collection, DataAnalysis, House, Message, SwitchButton, Tickets, User, VideoPlay,} from '@element-plus/icons-vue'
+import {ChatDotRound, Clock, Collection, DataAnalysis, House, Message, Notebook, SwitchButton, Tickets, User, VideoPlay,} from '@element-plus/icons-vue'
 import {ElMessage} from 'element-plus'
 import {storeToRefs} from 'pinia'
 import {onBeforeUnmount, onMounted, ref, watch} from 'vue'
@@ -27,12 +27,16 @@ function isReviewCardsActive() {
   return route.path === '/review/cards' || route.path.startsWith('/review/cards/')
 }
 
+function isReadingActive() {
+  return route.path === '/reading' || route.path.startsWith('/reading/')
+}
+
 function isAnalysisActive() {
   return route.path.startsWith('/conversation/')
 }
 
 function isMoreActive() {
-  return isActive('/feedback') || isActive('/login') || isActive('/register')
+  return isActive('/feedback') || isActive('/login') || isActive('/register') || isReadingActive()
 }
 
 function onPending(feature: string) {
@@ -156,6 +160,15 @@ onBeforeUnmount(() => {
             成长卡
           </router-link>
 
+          <router-link
+            to="/reading"
+            class="nav-link"
+            :class="{ active: isReadingActive() }"
+          >
+            <el-icon><Notebook /></el-icon>
+            英文阅读
+          </router-link>
+
           <a class="nav-link" href="#" @click.prevent="onPending('句子笔记本')">
             <el-icon><Collection /></el-icon>
             笔记本
@@ -213,6 +226,15 @@ onBeforeUnmount(() => {
       >
         <el-icon><Clock /></el-icon>
         分析历史
+      </router-link>
+      <router-link
+        to="/reading"
+        class="tabbar-sheet-item"
+        :class="{ active: isReadingActive() }"
+        @click="closeMore"
+      >
+        <el-icon><Notebook /></el-icon>
+        英文阅读
       </router-link>
       <a class="tabbar-sheet-item" href="#" @click.prevent="onPending('句子笔记本')">
         <el-icon><Collection /></el-icon>

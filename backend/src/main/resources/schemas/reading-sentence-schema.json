@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "translation": {
+      "type": "string",
+      "description": "贴合上下文的自然流畅中文翻译"
+    },
+    "phrases": {
+      "type": "array",
+      "description": "2-4 个核心短语或实用表达拆解",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "description": "原文中的英文短语或习惯表达"
+          },
+          "meaning": {
+            "type": "string",
+            "description": "该短语的简明中文义"
+          },
+          "note": {
+            "type": "string",
+            "description": "一句话点出用法或语境含义"
+          }
+        },
+        "required": ["phrase", "meaning", "note"]
+      }
+    },
+    "insight": {
+      "type": "string",
+      "description": "1-2 句简明解读（句式结构、修辞或语气重点）"
+    }
+  },
+  "required": ["translation", "phrases", "insight"]
+}

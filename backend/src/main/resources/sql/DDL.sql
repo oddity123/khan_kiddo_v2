@@ -299,3 +299,38 @@ CREATE TABLE IF NOT EXISTS `practice_attempt`
     UNIQUE KEY `uk_practice_attempt_session_no` (`session_id`, `attempt_no`),
     INDEX `idx_practice_attempt_session` (`session_id`)
 ) ENGINE = InnoDB COMMENT ='专项练习单次评估记录';
+
+-- 英文阅读书籍
+CREATE TABLE IF NOT EXISTS `reading_book`
+(
+    `id`                    BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `book_id`               VARCHAR(64)   NOT NULL,
+    `user_id`               BIGINT        NOT NULL,
+    `title`                 VARCHAR(255)  NOT NULL,
+    `author`                VARCHAR(255)           DEFAULT NULL,
+    `format`                VARCHAR(16)   NOT NULL,
+    `cover_theme`           VARCHAR(32)   NOT NULL DEFAULT 'navy',
+    `total_chapters`        INT           NOT NULL DEFAULT 0,
+    `total_words`           INT           NOT NULL DEFAULT 0,
+    `current_chapter_index` INT           NOT NULL DEFAULT 0,
+    `scroll_progress`       DECIMAL(5, 4) NOT NULL DEFAULT 0.0000,
+    `last_read_at`          DATETIME               DEFAULT NULL,
+    `created_at`            DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at`            DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY `uk_reading_book_id` (`book_id`),
+    INDEX `idx_reading_book_user_recent` (`user_id`, `last_read_at`, `created_at`)
+) ENGINE = InnoDB COMMENT ='英文阅读书籍';
+
+-- 英文阅读章节正文
+CREATE TABLE IF NOT EXISTS `reading_chapter`
+(
+    `id`            BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `book_id`       VARCHAR(64)  NOT NULL,
+    `chapter_index` INT          NOT NULL,
+    `title`         VARCHAR(255) NOT NULL,
+    `content_html`  MEDIUMTEXT   NOT NULL,
+    `word_count`    INT          NOT NULL DEFAULT 0,
+    `created_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY `uk_reading_book_chapter` (`book_id`, `chapter_index`),
+    INDEX `idx_reading_chapter_book` (`book_id`, `chapter_index`)
+) ENGINE = InnoDB COMMENT ='英文阅读章节正文';

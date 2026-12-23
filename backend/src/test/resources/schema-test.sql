@@ -258,3 +258,40 @@ CREATE TABLE IF NOT EXISTS practice_attempt
 
 CREATE INDEX IF NOT EXISTS idx_practice_attempt_session
     ON practice_attempt (session_id);
+
+CREATE TABLE IF NOT EXISTS reading_book
+(
+    id                    BIGINT AUTO_INCREMENT PRIMARY KEY,
+    book_id               VARCHAR(64)   NOT NULL,
+    user_id               BIGINT        NOT NULL,
+    title                 VARCHAR(255)  NOT NULL,
+    author                VARCHAR(255),
+    format                VARCHAR(16)   NOT NULL,
+    cover_theme           VARCHAR(32)   NOT NULL DEFAULT 'navy',
+    total_chapters        INT           NOT NULL DEFAULT 0,
+    total_words           INT           NOT NULL DEFAULT 0,
+    current_chapter_index INT           NOT NULL DEFAULT 0,
+    scroll_progress       DECIMAL(5, 4) NOT NULL DEFAULT 0.0000,
+    last_read_at          TIMESTAMP,
+    created_at            TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at            TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (book_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_reading_book_user_recent
+    ON reading_book (user_id, last_read_at, created_at);
+
+CREATE TABLE IF NOT EXISTS reading_chapter
+(
+    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+    book_id       VARCHAR(64)  NOT NULL,
+    chapter_index INT          NOT NULL,
+    title         VARCHAR(255) NOT NULL,
+    content_html  CLOB         NOT NULL,
+    word_count    INT          NOT NULL DEFAULT 0,
+    created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (book_id, chapter_index)
+);
+
+CREATE INDEX IF NOT EXISTS idx_reading_chapter_book
+    ON reading_chapter (book_id, chapter_index);

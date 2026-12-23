@@ -8,6 +8,10 @@ spring:
     name: khanKiddo-v2
   config:
     import: optional:classpath:scoring/performance-scoring.yml
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 25MB
 
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/khan_kiddo_dev?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
@@ -187,6 +191,18 @@ app:
       site-daily-minutes: ${VOICE_PRACTICE_SITE_DAILY_MINUTES:40}
       site-monthly-yuan: ${VOICE_PRACTICE_SITE_MONTHLY_YUAN:150}
       yuan-per-wall-minute: ${VOICE_PRACTICE_YUAN_PER_WALL_MINUTE:0.25}
+  # 英文阅读模块配置（格式白名单、导入限制、查词缓存）
+  reading:
+    allowed-extensions:
+      - epub
+    max-file-size-bytes: ${READING_MAX_FILE_SIZE_BYTES:20971520}
+    max-chapters: ${READING_MAX_CHAPTERS:400}
+    max-chapter-chars: ${READING_MAX_CHAPTER_CHARS:200000}
+    max-lookup-text-chars: ${READING_MAX_LOOKUP_TEXT_CHARS:800}
+    max-context-sentence-chars: ${READING_MAX_CONTEXT_SENTENCE_CHARS:1500}
+    lookup-cache-max-size: ${READING_LOOKUP_CACHE_MAX_SIZE:2000}
+    lookup-cache-ttl-minutes: ${READING_LOOKUP_CACHE_TTL_MINUTES:120}
+    lookup-model-id: ${READING_LOOKUP_MODEL_ID:}
 
 mybatis-plus:
   mapper-locations: classpath:mapper/*.xml

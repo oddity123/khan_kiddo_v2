@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.khankiddo.learning.reading.mapper.ReadingBookMapper">
+
+    <resultMap id="ReadingBookResultMap" type="com.khankiddo.learning.reading.model.ReadingBook">
+        <id column="id" property="id"/>
+        <result column="book_id" property="bookId"/>
+        <result column="user_id" property="userId"/>
+        <result column="title" property="title"/>
+        <result column="author" property="author"/>
+        <result column="format" property="format"/>
+        <result column="cover_theme" property="coverTheme"/>
+        <result column="total_chapters" property="totalChapters"/>
+        <result column="total_words" property="totalWords"/>
+        <result column="current_chapter_index" property="currentChapterIndex"/>
+        <result column="scroll_progress" property="scrollProgress"/>
+        <result column="last_read_at" property="lastReadAt"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <sql id="ReadingBookColumns">
+        id, book_id, user_id, title, author, format, cover_theme,
+        total_chapters, total_words, current_chapter_index, scroll_progress,
+        last_read_at, created_at, updated_at
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO reading_book (
+            book_id, user_id, title, author, format, cover_theme,
+            total_chapters, total_words, current_chapter_index, scroll_progress, last_read_at
+        )
+        VALUES (
+            #{bookId}, #{userId}, #{title}, #{author}, #{format}, #{coverTheme},
+            #{totalChapters}, #{totalWords}, #{currentChapterIndex}, #{scrollProgress}, #{lastReadAt}
+        )
+    </insert>
+
+    <select id="findByUserIdOrderByRecent" resultMap="ReadingBookResultMap">
+        SELECT
+        <include refid="ReadingBookColumns"/>
+        FROM reading_book
+        WHERE user_id = #{userId}
+        ORDER BY COALESCE(last_read_at, created_at) DESC, id DESC
+    </select>
+
+    <select id="findByBookIdAndUserId" resultMap="ReadingBookResultMap">
+        SELECT
+        <include refid="ReadingBookColumns"/>
+        FROM reading_book
+        WHERE book_id = #{bookId}
+          AND user_id = #{userId}
+    </select>
+
+    <update id="updateProgress">
+        UPDATE reading_book
+        SET current_chapter_index = #{currentChapterIndex},
+            scroll_progress       = #{scrollProgress},
+            last_read_at          = #{lastReadAt}
+        WHERE book_id = #{bookId}
+          AND user_id = #{userId}
+    </update>
+
+    <delete id="deleteByBookIdAndUserId">
+        DELETE FROM reading_book
+        WHERE book_id = #{bookId}
+          AND user_id = #{userId}
+    </delete>
+
+</mapper>

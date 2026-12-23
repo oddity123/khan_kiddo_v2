@@ -14,6 +14,8 @@ public final class StructuredJsonResponseFormat {
     public static final String SEPARATION_SCHEMA_NAME = "conversation_separation";
     public static final String PHRASE_CARD_REVIEW_SCHEMA_NAME = "phrase_card_review";
     public static final String MEMORY_ASSESSMENT_SCHEMA_NAME = "memory_practice_assessment";
+    public static final String READING_WORD_SCHEMA_NAME = "reading_word_lookup";
+    public static final String READING_SENTENCE_SCHEMA_NAME = "reading_sentence_lookup";
 
     private StructuredJsonResponseFormat() {
     }

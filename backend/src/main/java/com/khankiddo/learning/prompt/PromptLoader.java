@@ -68,6 +68,22 @@ public class PromptLoader {
         return readPrompt("memory-assessment/user.txt");
     }
 
+    public String getSystemPromptReadingWord() {
+        return readPrompt("reading-word/system.txt");
+    }
+
+    public String getReadingWordTemplate() {
+        return readPrompt("reading-word/user.txt");
+    }
+
+    public String getSystemPromptReadingSentence() {
+        return readPrompt("reading-sentence/system.txt");
+    }
+
+    public String getReadingSentenceTemplate() {
+        return readPrompt("reading-sentence/user.txt");
+    }
+
     public String fillTemplate(String template, String placeholder, String value) {
         return template.replace("{" + placeholder + "}", value);
     }

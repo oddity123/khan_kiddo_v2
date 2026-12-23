@@ -3,6 +3,8 @@ package com.khankiddo.learning.llm;
 import com.khankiddo.learning.config.AiLlmProperties;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.config.LlmModelProperties;
+import com.khankiddo.learning.reading.lookup.ReadingLookupMode;
+import com.khankiddo.learning.reading.lookup.ReadingLookupOutputPolicy;
 import com.khankiddo.learning.util.SchemaLoader;
 import com.khankiddo.learning.memory.assessment.MemoryAssessmentOutputPolicy;
 import dev.langchain4j.http.client.HttpClientBuilder;
@@ -31,6 +33,7 @@ public class LlmChatModelFactory {
     private final List<GrammarStructuredOutputPolicy> grammarStructuredOutputPolicies;
     private final PhraseCardReviewOutputPolicy phraseCardReviewOutputPolicy;
     private final MemoryAssessmentOutputPolicy memoryAssessmentOutputPolicy;
+    private final ReadingLookupOutputPolicy readingLookupOutputPolicy;
     private final HttpClientBuilder httpClientBuilder;
     private final Duration defaultChatTimeout;
     private final Duration defaultStreamingTimeout;
@@ -46,6 +49,7 @@ public class LlmChatModelFactory {
             List<GrammarStructuredOutputPolicy> grammarStructuredOutputPolicies,
             PhraseCardReviewOutputPolicy phraseCardReviewOutputPolicy,
             MemoryAssessmentOutputPolicy memoryAssessmentOutputPolicy,
+            ReadingLookupOutputPolicy readingLookupOutputPolicy,
             @Qualifier("openAiChatModelHttpClientBuilder") HttpClientBuilder httpClientBuilder,
             @Value("${langchain4j.open-ai.chat-model.max-retries:1}") Integer defaultMaxRetries,
             @Value("${langchain4j.open-ai.chat-model.log-requests:true}") boolean defaultLogRequests,
@@ -56,6 +60,7 @@ public class LlmChatModelFactory {
         this.grammarStructuredOutputPolicies = grammarStructuredOutputPolicies;
         this.phraseCardReviewOutputPolicy = phraseCardReviewOutputPolicy;
         this.memoryAssessmentOutputPolicy = memoryAssessmentOutputPolicy;
+        this.readingLookupOutputPolicy = readingLookupOutputPolicy;
         this.httpClientBuilder = httpClientBuilder;
         this.defaultChatTimeout = conversationAnalysisProperties.getChatTimeout();
         this.defaultStreamingTimeout = conversationAnalysisProperties.getHttpReadTimeout();
@@ -96,6 +101,15 @@ public class LlmChatModelFactory {
     public ChatModel chatForMemoryAssessment(ResolvedLlmModel model) {
         GrammarStreamingModelSpec spec = memoryAssessmentOutputPolicy.buildSpec(model);
         String cacheKey = cacheKey(model) + "|memory-assessment" + spec.getCacheSuffix() + "|chat";
+        return chatCache.computeIfAbsent(cacheKey, key -> buildChatModel(model.getConfig(), spec));
+    }
+
+    /**
+     * 英文阅读查词 / 句子解读：按模式与模型选择 json_schema 或 json_object。
+     */
+    public ChatModel chatForReadingLookup(ResolvedLlmModel model, ReadingLookupMode mode) {
+        GrammarStreamingModelSpec spec = readingLookupOutputPolicy.buildSpec(model, mode);
+        String cacheKey = cacheKey(model) + "|reading-lookup" + spec.getCacheSuffix() + "|chat";
         return chatCache.computeIfAbsent(cacheKey, key -> buildChatModel(model.getConfig(), spec));
     }
 

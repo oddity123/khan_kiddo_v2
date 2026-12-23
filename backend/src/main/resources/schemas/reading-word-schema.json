@@ -1,0 +1,62 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "word": {
+      "type": "string",
+      "description": "查询的英文单词原文"
+    },
+    "lemma": {
+      "type": "string",
+      "description": "词元/原型（若本身为原型则与 word 一致）"
+    },
+    "phonetic": {
+      "type": "string",
+      "description": "常用美式/英式音标，例如 /ˈobsɜːrv/"
+    },
+    "senses": {
+      "type": "array",
+      "description": "1-3 条基础词性与核心中文释义",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "partOfSpeech": {
+            "type": "string",
+            "description": "词性简写，如 n. / v. / adj. / adv."
+          },
+          "meaning": {
+            "type": "string",
+            "description": "简明中文释义"
+          }
+        },
+        "required": ["partOfSpeech", "meaning"]
+      }
+    },
+    "contextMeaning": {
+      "type": "string",
+      "description": "结合所在句子的具体中文释义与语境说明"
+    },
+    "collocations": {
+      "type": "array",
+      "description": "2-4 条与该词相关的常见搭配或固定用法",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "description": "英文搭配短语"
+          },
+          "meaning": {
+            "type": "string",
+            "description": "搭配的简明中文释义"
+          }
+        },
+        "required": ["phrase", "meaning"]
+      }
+    }
+  },
+  "required": ["word", "lemma", "phonetic", "senses", "contextMeaning", "collocations"]
+}

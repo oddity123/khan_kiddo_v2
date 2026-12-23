@@ -106,6 +106,28 @@ public final class GrowthCardEvidenceSupport {
                 .build());
     }
 
+    public static List<GrowthCardEvidence> fromReadingContext(
+            long userId,
+            String cardId,
+            String sourceAnalysisId,
+            String originalSentence,
+            String note) {
+        if (!StringUtils.hasText(originalSentence)) {
+            return List.of();
+        }
+        String original = originalSentence.trim();
+        return List.of(GrowthCardEvidence.builder()
+                .cardId(cardId)
+                .userId(userId)
+                .sourceAnalysisId(sourceAnalysisId)
+                .sentenceId(null)
+                .trackKey(trackKey(null, original))
+                .originalSentence(original)
+                .suggestion(TextSupport.trimToNull(note))
+                .sortOrder(0)
+                .build());
+    }
+
     static String trackKey(String sentenceId, String originalSentence) {
         if (StringUtils.hasText(sentenceId)) {
             return "s:" + sentenceId.trim();

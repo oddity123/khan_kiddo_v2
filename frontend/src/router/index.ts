@@ -138,6 +138,27 @@ const router = createRouter({
           },
       },
       {
+          path: '/reading',
+          name: 'reading-library',
+          component: () => import('@/views/reading/ReadingLibraryView.vue'),
+          meta: {
+            title: '英文阅读',
+            requiresAuth: true,
+            robots: 'noindex, nofollow',
+          },
+      },
+      {
+          path: '/reading/:bookId',
+          name: 'reading-reader',
+          component: () => import('@/views/reading/ReadingReaderView.vue'),
+          meta: {
+            title: '沉浸阅读',
+            requiresAuth: true,
+            immersive: true,
+            robots: 'noindex, nofollow',
+          },
+      },
+      {
           path: '/conversation/grammar-rag',
           name: 'conversation-grammar-rag',
           redirect: {path: '/review', query: {chat: '1'}},
