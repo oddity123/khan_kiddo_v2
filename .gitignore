@@ -11,6 +11,9 @@ frontend/.env.local
 extension/node_modules/
 extension/dist/
 
+# ChatGPT 插件构建产物
+chatgpt-plugin/dist/
+
 # Python 缓存
 __pycache__/
 *.py[cod]

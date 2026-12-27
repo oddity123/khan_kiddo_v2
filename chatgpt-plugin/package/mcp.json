@@ -1,0 +1,28 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "khankiddo": {
+      "type": "streamable-http",
+      "url": "https://khankiddo.top/api/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "client": {
+              "mode": "provided",
+              "clientId": "khankiddo-chatgpt-plugin",
+              "tokenEndpointAuthMethod": "none"
+            },
+            "authorizationServerBase": "https://khankiddo.top/api/mcp/oauth",
+            "authorizationUrl": "https://khankiddo.top/api/mcp/oauth/authorize",
+            "tokenUrl": "https://khankiddo.top/api/mcp/oauth/token",
+            "resource": "https://khankiddo.top/api/mcp",
+            "baseScopes": [
+              "mcp:access"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -27,6 +27,7 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final ExtensionCredentialAuthenticationFilter extensionCredentialAuthenticationFilter;
+    private final McpProperties mcpProperties;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -58,12 +59,25 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/extension/connect/sessions/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/extension/connect/exchange").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/conversation/analysis-tasks/config").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/mcp/.well-known/oauth-protected-resource").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/mcp/oauth/.well-known/oauth-authorization-server").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/.well-known/oauth-authorization-server", "/.well-known/oauth-authorization-server/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/mcp/oauth/authorize").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/mcp/oauth/authorize").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/mcp/oauth/token").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/auth/me").authenticated()
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            if ("/api/mcp".equals(request.getRequestURI())) {
+                                String resourceMetaUrl = mcpProperties.normalizedPublicBaseUrl()
+                                        + "/api/mcp/.well-known/oauth-protected-resource";
+                                response.setHeader("WWW-Authenticate",
+                                        "Bearer resource_metadata=\"" + resourceMetaUrl + "\"");
+                            }
                             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE + ";charset=UTF-8");
                             response.getWriter().write("{\"message\":\"未登录\"}");

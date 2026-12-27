@@ -66,11 +66,29 @@ app:
     credential-ttl-days: ${EXTENSION_CONNECT_CREDENTIAL_TTL_DAYS:30}
     poll-interval-ms: ${EXTENSION_CONNECT_POLL_INTERVAL_MS:1500}
     poll-timeout-ms: ${EXTENSION_CONNECT_POLL_TIMEOUT_MS:600000}
-  # 异步分析任务（扩展一键分析；先落库再跑流水线）
+  # 异步分析任务（扩展一键分析 / MCP；先落库再跑流水线）
   analysis-task:
     enabled: ${ANALYSIS_TASK_ENABLED:true}
     poll-interval-ms: ${ANALYSIS_TASK_POLL_INTERVAL_MS:2000}
     poll-timeout-ms: ${ANALYSIS_TASK_POLL_TIMEOUT_MS:900000}
+    allowed-source-types:
+      - chatgpt_history
+      - chatgpt_share
+      - chatgpt_mcp
+  # ChatGPT 插件 / 远程 Streamable HTTP MCP 与轻量 OAuth 2.1 PKCE
+  mcp:
+    enabled: ${MCP_ENABLED:true}
+    public-base-url: ${MCP_PUBLIC_BASE_URL:https://khankiddo.top}
+    oauth-client-id: ${MCP_OAUTH_CLIENT_ID:khankiddo-chatgpt-plugin}
+    oauth-allowed-redirect-uri-prefixes:
+      - "https://chatgpt.com/"
+      - "https://chat.openai.com/"
+      - "http://localhost:"
+      - "http://127.0.0.1:"
+    oauth-code-ttl-seconds: ${MCP_OAUTH_CODE_TTL_SECONDS:300}
+    max-detail-items: ${MCP_MAX_DETAIL_ITEMS:20}
+    default-recent-analyses-limit: ${MCP_DEFAULT_RECENT_ANALYSES_LIMIT:5}
+    max-recent-analyses-limit: ${MCP_MAX_RECENT_ANALYSES_LIMIT:20}
   # 口语薄弱点长期记忆闭环（Analysis → Memory → Practice → Assessment → Review → Update）
   weakness-memory:
     enabled: ${WEAKNESS_MEMORY_ENABLED:true}

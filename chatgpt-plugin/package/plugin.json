@@ -1,0 +1,33 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "khan-kiddo",
+  "version": "1.0.0",
+  "description": "Submit English speaking conversations to Khan Kiddo for diagnosis, habit action cards, and report review.",
+  "homepage": "https://khankiddo.top",
+  "keywords": [
+    "english",
+    "speaking",
+    "grammar",
+    "review",
+    "khan-kiddo"
+  ],
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": false,
+      "onboardingSkill": "./skills/conversation-review/SKILL.md",
+      "interface": {
+        "displayName": "Khan Kiddo",
+        "shortDescription": "AI English speaking diagnosis & review",
+        "longDescription": "Connect your Khan Kiddo account to submit verbatim English speaking conversations for asynchronous multi-dimensional diagnosis, poll progress, and review habit action cards and past reports right inside ChatGPT.",
+        "category": "Education",
+        "websiteURL": "https://khankiddo.top",
+        "logo": "./assets/logo.png",
+        "brandColor": "#2F6FED",
+        "defaultPrompt": [
+          "把刚才这段英语口语对话提交给 Khan Kiddo 分析并给我复盘报告",
+          "帮我看看最近在 Khan Kiddo 的几次口语分析得分变化"
+        ]
+      }
+    }
+  }
+}

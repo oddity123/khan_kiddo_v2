@@ -28,6 +28,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import java.time.Clock;
@@ -38,15 +39,17 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AnalysisTaskService {
 
-    private static final Set<String> ALLOWED_SOURCE_TYPES = Set.of(
+    private static final Set<String> DEFAULT_ALLOWED_SOURCE_TYPES = Set.of(
             "chatgpt_history",
-            "chatgpt_share"
+            "chatgpt_share",
+            "chatgpt_mcp"
     );
 
     private final AnalysisTaskProperties properties;
@@ -212,12 +215,21 @@ public class AnalysisTaskService {
         return raw.trim();
     }
 
-    private static String normalizeSourceType(String raw) {
+    private String normalizeSourceType(String raw) {
         if (!StringUtils.hasText(raw)) {
             throw new BadRequestException("来源类型不能为空");
         }
         String type = raw.trim().toLowerCase(Locale.ROOT);
-        if (!ALLOWED_SOURCE_TYPES.contains(type)) {
+        Set<String> allowed = CollectionUtils.isEmpty(properties.getAllowedSourceTypes())
+                ? DEFAULT_ALLOWED_SOURCE_TYPES
+                : properties.getAllowedSourceTypes().stream()
+                .filter(StringUtils::hasText)
+                .map(s -> s.trim().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        if (allowed.isEmpty()) {
+            allowed = DEFAULT_ALLOWED_SOURCE_TYPES;
+        }
+        if (!allowed.contains(type)) {
             throw new BadRequestException("不支持的来源类型");
         }
         return type;
