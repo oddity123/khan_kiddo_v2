@@ -1,12 +1,16 @@
 package com.khankiddo.learning.config;
 
+import com.khankiddo.learning.llm.LlmThinkingMode;
+import com.khankiddo.learning.llm.StructuredOutputMode;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 用户可选分析模型目录（{@code app.llm}）。
@@ -91,5 +95,48 @@ public class LlmModelProperties {
          * 为 false 时不参与解析与列表接口；为 true 但无有效 Key 时也不会出现在下拉列表。
          */
         private boolean enabled = true;
+
+        /**
+         * 声明式模型能力画像；缺省项由所属厂商适配器提供默认值。
+         */
+        private Capabilities capabilities = new Capabilities();
+
+        /**
+         * 按 taskId 覆盖结构化输出策略（如某模型仅在复杂任务上降级为 prompt_only_json）。
+         */
+        private Map<String, TaskOverride> taskOverrides = new LinkedHashMap<>();
+    }
+
+    @Data
+    public static class Capabilities {
+
+        /**
+         * 结构化输出档位；为空时由厂商适配器提供默认值。
+         */
+        private StructuredOutputMode structuredOutput;
+
+        /**
+         * 语义化深度思考开关；由厂商适配器翻译为私有参数。
+         */
+        private LlmThinkingMode thinking = LlmThinkingMode.DEFAULT;
+
+        /**
+         * 是否省略 max_tokens；为空时按结构化输出档位决定默认行为。
+         */
+        private Boolean omitMaxTokens;
+    }
+
+    @Data
+    public static class TaskOverride {
+
+        /**
+         * 针对指定任务覆盖的结构化输出档位。
+         */
+        private StructuredOutputMode structuredOutput;
+
+        /**
+         * 针对指定任务覆盖的是否省略 max_tokens。
+         */
+        private Boolean omitMaxTokens;
     }
 }

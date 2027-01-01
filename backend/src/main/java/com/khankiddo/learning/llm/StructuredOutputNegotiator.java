@@ -1,80 +1,103 @@
 package com.khankiddo.learning.llm;
 
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
+import com.khankiddo.learning.config.LlmModelProperties;
 import com.khankiddo.learning.util.SchemaLoader;
 import dev.langchain4j.model.chat.request.ResponseFormat;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 /**
- * 统一的结构化输出协议协商器：按模型能力与任务契约决策协议档位、构建请求规格并按需补强 system prompt。
+ * 统一的结构化输出协议协商器：
+ * 按「全局总开关 → 模型 task-overrides → 模型 capabilities → 厂商适配器默认」协商协议档位、
+ * omitMaxTokens 策略、构建请求规格并按需补强 system prompt。
  */
 @Component
 public class StructuredOutputNegotiator {
 
     private final ConversationAnalysisProperties conversationAnalysisProperties;
     private final SchemaLoader schemaLoader;
+    private final LlmProviderAdapterRegistry providerAdapterRegistry;
 
     @Autowired
     public StructuredOutputNegotiator(
             ConversationAnalysisProperties conversationAnalysisProperties,
-            SchemaLoader schemaLoader) {
+            SchemaLoader schemaLoader,
+            LlmProviderAdapterRegistry providerAdapterRegistry) {
         this.conversationAnalysisProperties = conversationAnalysisProperties;
         this.schemaLoader = schemaLoader;
+        this.providerAdapterRegistry = providerAdapterRegistry;
+    }
+
+    public StructuredOutputNegotiator(
+            ConversationAnalysisProperties conversationAnalysisProperties,
+            SchemaLoader schemaLoader) {
+        this(conversationAnalysisProperties, schemaLoader, LlmProviderAdapterRegistry.defaultRegistry());
     }
 
     public StructuredOutputNegotiator(SchemaLoader schemaLoader) {
-        this(new ConversationAnalysisProperties(), schemaLoader);
+        this(new ConversationAnalysisProperties(), schemaLoader, LlmProviderAdapterRegistry.defaultRegistry());
     }
 
     public StructuredOutputMode resolveMode(ResolvedLlmModel model, StructuredOutputContract contract) {
-        if (contract.dashScopePromptOnly() && LlmProviderSupport.isDashScopeCompatible(model)) {
-            return StructuredOutputMode.PROMPT_ONLY_JSON;
+        LlmModelProperties.TaskOverride override = taskOverrideFor(model, contract.taskId());
+        LlmModelProperties.Capabilities capabilities = capabilitiesOf(model);
+
+        StructuredOutputMode baseMode;
+        if (override != null && override.getStructuredOutput() != null) {
+            baseMode = override.getStructuredOutput();
+        } else if (capabilities != null && capabilities.getStructuredOutput() != null) {
+            baseMode = capabilities.getStructuredOutput();
+        } else {
+            baseMode = providerAdapterRegistry.resolve(model).defaultStructuredOutputMode(model, contract);
         }
-        if (contract.respectGlobalStrictToggle() && !conversationAnalysisProperties.isStrictJsonSchema()) {
+
+        if (baseMode == StructuredOutputMode.JSON_SCHEMA_STRICT
+                && contract.respectGlobalStrictToggle()
+                && !conversationAnalysisProperties.isStrictJsonSchema()) {
             return StructuredOutputMode.NONE;
         }
-        if (LlmProviderSupport.supportsJsonSchemaResponseFormat(model)) {
-            return StructuredOutputMode.JSON_SCHEMA_STRICT;
-        }
-        return StructuredOutputMode.JSON_OBJECT_PROMPT_SCHEMA;
+        return baseMode;
     }
 
     public StructuredModelSpec buildSpec(ResolvedLlmModel model, StructuredOutputContract contract) {
         StructuredOutputMode mode = resolveMode(model, contract);
+        boolean omitMaxTokens = resolveOmitMaxTokens(model, contract, mode);
+        String maxTokensSuffix = omitMaxTokens ? "|no-max" : "";
         return switch (mode) {
             case JSON_SCHEMA_STRICT -> {
                 ResponseFormat responseFormat = StructuredJsonResponseFormat.fromClasspathSchema(
                         contract.schemaName(), contract.loadSchema(schemaLoader));
                 yield StructuredModelSpec.builder()
                         .mode(mode)
-                        .cacheSuffix("|" + contract.taskId() + "|json-schema")
+                        .cacheSuffix("|" + contract.taskId() + "|json-schema" + maxTokensSuffix)
                         .responseFormat(responseFormat)
                         .strictJsonSchema(true)
-                        .omitMaxTokens(false)
+                        .omitMaxTokens(omitMaxTokens)
                         .build();
             }
             case JSON_OBJECT_PROMPT_SCHEMA -> StructuredModelSpec.builder()
                     .mode(mode)
-                    .cacheSuffix("|" + contract.taskId() + "|json-object")
+                    .cacheSuffix("|" + contract.taskId() + "|json-object" + maxTokensSuffix)
                     .responseFormat(StructuredJsonResponseFormat.jsonObject())
                     .strictJsonSchema(false)
-                    .omitMaxTokens(true)
+                    .omitMaxTokens(omitMaxTokens)
                     .build();
             case PROMPT_ONLY_JSON -> StructuredModelSpec.builder()
                     .mode(mode)
-                    .cacheSuffix("|" + contract.taskId() + "|prompt-schema")
+                    .cacheSuffix("|" + contract.taskId() + "|prompt-schema" + maxTokensSuffix)
                     .responseFormat(null)
                     .strictJsonSchema(false)
-                    .omitMaxTokens(true)
+                    .omitMaxTokens(omitMaxTokens)
                     .build();
             case NONE -> StructuredModelSpec.builder()
                     .mode(mode)
-                    .cacheSuffix("|" + contract.taskId() + "|none")
+                    .cacheSuffix("|" + contract.taskId() + "|none" + maxTokensSuffix)
                     .responseFormat(null)
                     .strictJsonSchema(false)
-                    .omitMaxTokens(false)
+                    .omitMaxTokens(omitMaxTokens)
                     .build();
         };
     }
@@ -107,5 +130,38 @@ public class StructuredOutputNegotiator {
                         + contract.loadSchema(schemaLoader);
             }
         };
+    }
+
+    private static boolean resolveOmitMaxTokens(
+            ResolvedLlmModel model,
+            StructuredOutputContract contract,
+            StructuredOutputMode mode) {
+        LlmModelProperties.TaskOverride override = taskOverrideFor(model, contract.taskId());
+        if (override != null && override.getOmitMaxTokens() != null) {
+            return override.getOmitMaxTokens();
+        }
+        LlmModelProperties.Capabilities capabilities = capabilitiesOf(model);
+        if (capabilities != null && capabilities.getOmitMaxTokens() != null) {
+            return capabilities.getOmitMaxTokens();
+        }
+        return mode == StructuredOutputMode.PROMPT_ONLY_JSON
+                || mode == StructuredOutputMode.JSON_OBJECT_PROMPT_SCHEMA;
+    }
+
+    private static LlmModelProperties.Capabilities capabilitiesOf(ResolvedLlmModel model) {
+        if (model == null || model.getConfig() == null) {
+            return null;
+        }
+        return model.getConfig().getCapabilities();
+    }
+
+    private static LlmModelProperties.TaskOverride taskOverrideFor(ResolvedLlmModel model, String taskId) {
+        if (model == null
+                || model.getConfig() == null
+                || !StringUtils.hasText(taskId)
+                || CollectionUtils.isEmpty(model.getConfig().getTaskOverrides())) {
+            return null;
+        }
+        return model.getConfig().getTaskOverrides().get(taskId);
     }
 }

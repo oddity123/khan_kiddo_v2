@@ -1,6 +1,5 @@
 package com.khankiddo.learning.llm;
 
-import com.khankiddo.learning.config.AiLlmProperties;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.config.LlmModelProperties;
 import com.khankiddo.learning.util.SchemaLoader;
@@ -12,6 +11,7 @@ import dev.langchain4j.model.openai.OpenAiChatModel;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 
 import java.time.Duration;
 import java.util.Map;
@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class LlmChatModelFactory {
 
     private final LlmModelCatalog modelCatalog;
-    private final AiLlmProperties aiLlmProperties;
+    private final LlmProviderAdapterRegistry providerAdapterRegistry;
     private final SchemaLoader schemaLoader;
     private final StructuredOutputNegotiator structuredOutputNegotiator;
     private final HttpClientBuilder httpClientBuilder;
@@ -32,7 +32,7 @@ public class LlmChatModelFactory {
 
     public LlmChatModelFactory(
             LlmModelCatalog modelCatalog,
-            AiLlmProperties aiLlmProperties,
+            LlmProviderAdapterRegistry providerAdapterRegistry,
             ConversationAnalysisProperties conversationAnalysisProperties,
             SchemaLoader schemaLoader,
             StructuredOutputNegotiator structuredOutputNegotiator,
@@ -41,7 +41,7 @@ public class LlmChatModelFactory {
             @Value("${langchain4j.open-ai.chat-model.log-requests:true}") boolean defaultLogRequests,
             @Value("${langchain4j.open-ai.chat-model.log-responses:true}") boolean defaultLogResponses) {
         this.modelCatalog = modelCatalog;
-        this.aiLlmProperties = aiLlmProperties;
+        this.providerAdapterRegistry = providerAdapterRegistry;
         this.schemaLoader = schemaLoader;
         this.structuredOutputNegotiator = structuredOutputNegotiator;
         this.httpClientBuilder = httpClientBuilder;
@@ -54,17 +54,19 @@ public class LlmChatModelFactory {
     private final Map<String, ChatModel> chatCache = new ConcurrentHashMap<>();
 
     public ChatModel chat(ResolvedLlmModel model) {
-        String cacheKey = cacheKey(model);
-        return chatCache.computeIfAbsent(cacheKey, key -> buildChatModel(model.getConfig(), null));
+        LlmProviderAdapter adapter = providerAdapterRegistry.resolve(model);
+        String cacheKey = cacheKey(model, adapter);
+        return chatCache.computeIfAbsent(cacheKey, key -> buildChatModel(model, adapter, null));
     }
 
     /**
-     * 结构化输出 ChatModel：按契约与模型能力协商 response_format / strict / max_tokens。
+     * 结构化输出 ChatModel：按契约、模型能力与厂商适配器协商 response_format / strict / max_tokens / customParameters。
      */
     public ChatModel chat(ResolvedLlmModel model, StructuredOutputContract contract) {
+        LlmProviderAdapter adapter = providerAdapterRegistry.resolve(model);
         StructuredModelSpec spec = structuredOutputNegotiator.buildSpec(model, contract);
-        String cacheKey = cacheKey(model) + spec.getCacheSuffix() + "|chat";
-        return chatCache.computeIfAbsent(cacheKey, key -> buildChatModel(model.getConfig(), spec));
+        String cacheKey = cacheKey(model, adapter) + spec.getCacheSuffix() + "|chat";
+        return chatCache.computeIfAbsent(cacheKey, key -> buildChatModel(model, adapter, spec));
     }
 
     public ResponseFormat separationResponseFormat() {
@@ -73,29 +75,38 @@ public class LlmChatModelFactory {
                 schemaLoader.getConversationSeparationSchema());
     }
 
-    private String cacheKey(ResolvedLlmModel model) {
+    private String cacheKey(ResolvedLlmModel model, LlmProviderAdapter adapter) {
         LlmModelProperties.ModelConfig c = model.getConfig();
+        Map<String, Object> customParameters = adapter.customParameters(model);
         return model.getId() + "|"
                 + c.getModelName() + "|"
-                + LlmEndpointSupport.normalizeDoubaoBaseUrl(c.getBaseUrl()) + "|"
+                + adapter.normalizeBaseUrl(c.getBaseUrl()) + "|"
                 + c.getTemperature() + "|"
-                + c.getMaxTokens();
+                + c.getMaxTokens() + "|"
+                + (CollectionUtils.isEmpty(customParameters) ? "" : customParameters.toString());
     }
 
-    private ChatModel buildChatModel(LlmModelProperties.ModelConfig config, StructuredModelSpec spec) {
+    private ChatModel buildChatModel(
+            ResolvedLlmModel model,
+            LlmProviderAdapter adapter,
+            StructuredModelSpec spec) {
+        LlmModelProperties.ModelConfig config = model.getConfig();
         Duration timeout = resolveChatTimeout(config);
         HttpClientBuilder clientBuilder = copyHttpClientBuilder(timeout);
         OpenAiChatModel.OpenAiChatModelBuilder builder = OpenAiChatModel.builder()
                 .httpClientBuilder(clientBuilder)
-                .baseUrl(LlmEndpointSupport.normalizeDoubaoBaseUrl(config.getBaseUrl()))
+                .baseUrl(adapter.normalizeBaseUrl(config.getBaseUrl()))
                 .apiKey(modelCatalog.resolveApiKey(config))
                 .modelName(config.getModelName())
                 .temperature(config.getTemperature())
                 .timeout(timeout)
                 .maxRetries(defaultMaxRetries)
                 .logRequests(defaultLogRequests)
-                .logResponses(defaultLogResponses)
-                .customParameters(aiLlmProperties.thinkingCustomParameters());
+                .logResponses(defaultLogResponses);
+        Map<String, Object> customParameters = adapter.customParameters(model);
+        if (!CollectionUtils.isEmpty(customParameters)) {
+            builder.customParameters(customParameters);
+        }
         applySpec(builder, config, spec);
         return builder.build();
     }
@@ -137,5 +148,4 @@ public class LlmChatModelFactory {
                 .connectTimeout(Duration.ofSeconds(30))
                 .readTimeout(timeout);
     }
-
 }

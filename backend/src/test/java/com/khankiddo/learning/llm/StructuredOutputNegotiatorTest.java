@@ -161,6 +161,60 @@ class StructuredOutputNegotiatorTest {
         assertThat(suffixes).hasSize(6);
     }
 
+    @Test
+    void capabilityAndTaskOverride_precedeAdapterDefaults() {
+        ResolvedLlmModel qwen38 = qwen();
+        qwen38.getConfig().getCapabilities().setStructuredOutput(StructuredOutputMode.JSON_SCHEMA_STRICT);
+        LlmModelProperties.TaskOverride grammarOverride = new LlmModelProperties.TaskOverride();
+        grammarOverride.setStructuredOutput(StructuredOutputMode.PROMPT_ONLY_JSON);
+        grammarOverride.setOmitMaxTokens(true);
+        qwen38.getConfig().getTaskOverrides().put(
+                StructuredOutputContract.GRAMMAR_ANALYSIS.taskId(), grammarOverride);
+
+        StructuredModelSpec grammarSpec = negotiator.buildSpec(qwen38, StructuredOutputContract.GRAMMAR_ANALYSIS);
+        assertThat(grammarSpec.getMode()).isEqualTo(StructuredOutputMode.PROMPT_ONLY_JSON);
+        assertThat(grammarSpec.isOmitMaxTokens()).isTrue();
+        assertThat(grammarSpec.getResponseFormat()).isNull();
+
+        StructuredModelSpec phraseSpec = negotiator.buildSpec(qwen38, StructuredOutputContract.PHRASE_CARD_REVIEW);
+        assertThat(phraseSpec.getMode()).isEqualTo(StructuredOutputMode.JSON_SCHEMA_STRICT);
+        assertThat(phraseSpec.isOmitMaxTokens()).isFalse();
+        assertThat(phraseSpec.isStrictJsonSchema()).isTrue();
+    }
+
+    @Test
+    void omitMaxTokensOverride_changesCacheSuffixAndSpec() {
+        ResolvedLlmModel defaultDoubao = doubao();
+        StructuredModelSpec normalSpec = negotiator.buildSpec(defaultDoubao, StructuredOutputContract.PHRASE_CARD_REVIEW);
+        assertThat(normalSpec.isOmitMaxTokens()).isFalse();
+
+        ResolvedLlmModel capOverride = doubao();
+        capOverride.getConfig().getCapabilities().setOmitMaxTokens(true);
+        StructuredModelSpec capSpec = negotiator.buildSpec(capOverride, StructuredOutputContract.PHRASE_CARD_REVIEW);
+        assertThat(capSpec.isOmitMaxTokens()).isTrue();
+        assertThat(capSpec.getCacheSuffix()).isNotEqualTo(normalSpec.getCacheSuffix());
+
+        ResolvedLlmModel taskOverrideModel = doubao();
+        taskOverrideModel.getConfig().getCapabilities().setOmitMaxTokens(true);
+        LlmModelProperties.TaskOverride taskOverride = new LlmModelProperties.TaskOverride();
+        taskOverride.setOmitMaxTokens(false);
+        taskOverrideModel.getConfig().getTaskOverrides().put(
+                StructuredOutputContract.PHRASE_CARD_REVIEW.taskId(), taskOverride);
+        StructuredModelSpec taskSpec = negotiator.buildSpec(taskOverrideModel, StructuredOutputContract.PHRASE_CARD_REVIEW);
+        assertThat(taskSpec.isOmitMaxTokens()).isFalse();
+        assertThat(taskSpec.getCacheSuffix()).isEqualTo(normalSpec.getCacheSuffix());
+    }
+
+    @Test
+    void globalStrictToggle_doesNotAlterPromptOnlyMode() {
+        properties.setStrictJsonSchema(false);
+        ResolvedLlmModel qwenPromptOnly = qwen();
+        qwenPromptOnly.getConfig().getCapabilities().setStructuredOutput(StructuredOutputMode.PROMPT_ONLY_JSON);
+
+        StructuredModelSpec spec = negotiator.buildSpec(qwenPromptOnly, StructuredOutputContract.GRAMMAR_ANALYSIS);
+        assertThat(spec.getMode()).isEqualTo(StructuredOutputMode.PROMPT_ONLY_JSON);
+    }
+
     private static ResolvedLlmModel qwen() {
         return model("qwen-plus", "qwen",
                 "qwen-plus",

@@ -13,7 +13,6 @@ public record StructuredOutputContract(
         Function<SchemaLoader, String> schemaExtractor,
         String rootObjectHint,
         String promptOnlyExtraRules,
-        boolean dashScopePromptOnly,
         boolean respectGlobalStrictToggle) {
 
     public static final StructuredOutputContract GRAMMAR_ANALYSIS = new StructuredOutputContract(
@@ -22,7 +21,6 @@ public record StructuredOutputContract(
             SchemaLoader::getConversationAnalysisSchema,
             "键为 items（数组）",
             "- 仅包含有问题的句子；无问题句子不要出现在 items 中",
-            true,
             true);
 
     public static final StructuredOutputContract PHRASE_CARD_REVIEW = standard(
@@ -54,7 +52,6 @@ public record StructuredOutputContract(
                 schemaExtractor,
                 rootObjectHint,
                 null,
-                false,
                 false);
     }
 

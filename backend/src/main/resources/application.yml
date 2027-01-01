@@ -36,6 +36,9 @@ app:
         temperature: ${AI_TEMPERATURE:0.2}
         max-tokens: ${AI_MAX_TOKENS:10240}
         enabled: true
+        capabilities:
+          structured-output: json_schema_strict
+          thinking: disabled
       # 通义千问（DashScope 兼容模式）
       - id: deepseek-v4.1-flash-1017
         display-name: deepseek-v4.1-flash-1017
@@ -46,6 +49,13 @@ app:
         temperature: ${AI_TEMPERATURE:0.2}
         max-tokens: ${AI_MAX_TOKENS:20480}
         enabled: true
+        capabilities:
+          structured-output: json_object_prompt_schema
+          omit-max-tokens: true
+        task-overrides:
+          grammar-analysis:
+            structured-output: prompt_only_json
+            omit-max-tokens: true
       - id: qwen3.8-max
         display-name: qwen3.8-max
         provider: qwen
@@ -55,6 +65,12 @@ app:
         temperature: ${AI_TEMPERATURE:0.2}
         max-tokens: ${AI_MAX_TOKENS:20480}
         enabled: true
+        capabilities:
+          structured-output: json_schema_strict
+        task-overrides:
+          grammar-analysis:
+            structured-output: prompt_only_json
+            omit-max-tokens: true
   auth:
     # 生产环境务必通过环境变量 JWT_SECRET 覆盖（至少 32 字符）
     jwt-secret: ${JWT_SECRET:khankiddo-v2-dev-jwt-secret-change-me-in-production}
