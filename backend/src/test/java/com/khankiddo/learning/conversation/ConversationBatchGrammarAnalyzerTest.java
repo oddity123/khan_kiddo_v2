@@ -5,7 +5,9 @@ import com.khankiddo.learning.ai.conversation.model.GrammarSentenceItemDto;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
+import com.khankiddo.learning.llm.StructuredLlmOutputException;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
+import dev.langchain4j.model.output.FinishReason;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -154,6 +157,29 @@ class ConversationBatchGrammarAnalyzerTest {
         assertThat(merged.getItems())
                 .extracting(GrammarSentenceItemDto::getOriginalSentence)
                 .containsExactly("I go.", "You go.", "Ken go.");
+    }
+
+    @Test
+    void doesNotRetryWave2WhenBatchFailsWithNonRetryableError() {
+        when(grammarAnalysisHelper.analyzeGrammar(
+                any(), any(), any(), anyInt(), anyInt(), any()))
+                .thenAnswer(invocation -> {
+                    int batchNum = invocation.getArgument(3);
+                    if (batchNum == 1) {
+                        throw new BadRequestException(
+                                "AI 分析结果被截断，请减少单次分析句数或稍后重试",
+                                StructuredLlmOutputException.truncated(FinishReason.LENGTH, 100));
+                    }
+                    return resultFor("batch-" + batchNum);
+                });
+
+        assertThatThrownBy(() -> analyzer.analyzeInBatches(
+                twoBatchSentences(), "system", model(), "analysis-trunc", progress -> {}))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("截断");
+
+        verify(grammarAnalysisHelper, times(1)).analyzeGrammar(
+                any(), any(), any(), eq(1), eq(2), any());
     }
 
     private static ResolvedLlmModel model() {

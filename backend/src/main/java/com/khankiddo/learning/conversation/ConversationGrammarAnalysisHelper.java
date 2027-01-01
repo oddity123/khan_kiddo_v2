@@ -59,7 +59,9 @@ public class ConversationGrammarAnalysisHelper {
                 .message(startMessage)
                 .build());
 
-        for (int attempt = 1; attempt <= GRAMMAR_CHAT_MAX_ATTEMPTS; attempt++) {
+        // 分批模式由外层 ConcurrentBatchExecutor 统一持有重试预算，避免 2x2 叠乘
+        int maxAttempts = batched ? 1 : GRAMMAR_CHAT_MAX_ATTEMPTS;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
                 return structuredLlmInvoker.invoke(StructuredLlmCall.<GrammarAnalysisResult>builder()
                         .stage(ConversationAnalysisCallLog.STAGE_GRAMMAR)
@@ -75,17 +77,17 @@ public class ConversationGrammarAnalysisHelper {
                         .build());
             } catch (StructuredLlmOutputException ex) {
                 if (ex.getKind() == StructuredLlmOutputException.Kind.EMPTY_RESPONSE) {
-                    throw new BadRequestException("AI 未返回分析结果");
+                    throw new BadRequestException("AI 未返回分析结果", ex);
                 }
                 if (ex.getKind() == StructuredLlmOutputException.Kind.TRUNCATED) {
-                    throw new BadRequestException("AI 分析结果被截断，请减少单次分析句数或稍后重试");
+                    throw new BadRequestException("AI 分析结果被截断，请减少单次分析句数或稍后重试", ex);
                 }
-                // INVALID_JSON：允许有限重试
-                if (attempt >= GRAMMAR_CHAT_MAX_ATTEMPTS) {
-                    throw new BadRequestException("AI 分析结果格式无效，请重试");
+                // INVALID_JSON：非分批模式允许有限重试；分批模式保留 cause 交给外层波次决定
+                if (attempt >= maxAttempts) {
+                    throw new BadRequestException("AI 分析结果格式无效，请重试", ex);
                 }
                 log.warn("语法分析 JSON 解析失败，准备重试 ({}/{}): finishReason={}, length={}",
-                        attempt, GRAMMAR_CHAT_MAX_ATTEMPTS, ex.getFinishReason(), ex.getRawLength());
+                        attempt, maxAttempts, ex.getFinishReason(), ex.getRawLength());
             }
         }
         throw new BadRequestException("AI 分析结果格式无效，请重试");

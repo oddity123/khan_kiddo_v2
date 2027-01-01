@@ -17,4 +17,11 @@ public enum LlmErrorCategory {
     public boolean isTransportRetryable() {
         return this == RATE_LIMITED || this == TIMEOUT || this == TRANSIENT_SERVER;
     }
+
+    /** 是否允许在分批外层波次中重试（截断、鉴权、请求参数错误重试无意义，直接快速失败）。 */
+    public boolean isBatchRetryable() {
+        return this != OUTPUT_TRUNCATED
+                && this != AUTH_OR_FORBIDDEN
+                && this != BAD_REQUEST;
+    }
 }

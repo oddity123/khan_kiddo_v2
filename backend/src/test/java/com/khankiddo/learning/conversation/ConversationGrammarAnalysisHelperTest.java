@@ -5,6 +5,8 @@ import com.khankiddo.learning.ai.conversation.model.GrammarAnalysisResult;
 import com.khankiddo.learning.dto.conversation.ConversationAnalysisProgress;
 import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.llm.LlmChatModelFactory;
+import com.khankiddo.learning.llm.LlmErrorCategory;
+import com.khankiddo.learning.llm.LlmErrorClassifier;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
 import com.khankiddo.learning.llm.StructuredLlmInvoker;
 import com.khankiddo.learning.llm.StructuredOutputContract;
@@ -108,7 +110,22 @@ class ConversationGrammarAnalysisHelperTest {
 
         assertThatThrownBy(() -> helper.analyzeGrammar("sys", "user", model(), progress -> {}))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("截断");
+                .hasMessageContaining("截断")
+                .satisfies(ex -> assertThat(LlmErrorClassifier.classify(ex))
+                        .isEqualTo(LlmErrorCategory.OUTPUT_TRUNCATED));
+        verify(chatModel, times(1)).chat(any(ChatRequest.class));
+    }
+
+    @Test
+    void analyzeGrammar_batchedModeRunsSingleAttemptToAvoidOuterRetryMultiplication() {
+        when(chatModel.chat(any(ChatRequest.class))).thenReturn(
+                ChatResponse.builder().aiMessage(AiMessage.from("not-json")).build());
+
+        assertThatThrownBy(() -> helper.analyzeGrammar("sys", "user", model(), 1, 2, progress -> {}))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("格式无效")
+                .satisfies(ex -> assertThat(LlmErrorClassifier.classify(ex))
+                        .isEqualTo(LlmErrorCategory.OUTPUT_INVALID));
         verify(chatModel, times(1)).chat(any(ChatRequest.class));
     }
 

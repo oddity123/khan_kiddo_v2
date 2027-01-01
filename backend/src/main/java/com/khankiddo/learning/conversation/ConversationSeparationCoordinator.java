@@ -6,6 +6,8 @@ import com.khankiddo.learning.ai.conversation.model.SeparationResult;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.dto.conversation.ConversationAnalysisProgress;
 import com.khankiddo.learning.exception.BadRequestException;
+import com.khankiddo.learning.llm.ConcurrentBatchExecutor;
+import com.khankiddo.learning.llm.LlmErrorClassifier;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.memory.assessment.ConversationTranscriptSupport;
 import com.khankiddo.learning.memory.assessment.ConversationTranscriptSupport.Turn;
@@ -18,24 +20,19 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * Stage 1 分离：有明确角色标签时走确定性切轮（不调用 LLM）；无标签长文本按行切批并发分离。
+ * Stage 1 分离：有明确角色标签时走确定性切轮（不调用 LLM）；
+ * 无标签长文本按行切批并发分离（并发与重试由 {@link ConcurrentBatchExecutor} 统一管控）。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class ConversationSeparationCoordinator {
+
+    private static final int SEPARATION_MAX_WAVES = 2;
 
     private final ConversationSeparationAi separationAi;
     private final PromptLoader promptLoader;
@@ -131,115 +128,51 @@ public class ConversationSeparationCoordinator {
                 "正在分离对话（共 " + total + " 批）..."));
         String systemPrompt = promptLoader.getSystemPromptConversationSeparation();
         String template = promptLoader.getConversationSeparationTemplate();
-        List<SeparationResult> ordered = Collections.synchronizedList(
-                new ArrayList<>(Collections.nCopies(total, null)));
-        Throwable[] errors = new Throwable[total];
-        Semaphore semaphore = new Semaphore(Math.max(1, properties.getBatchConcurrentLimit()));
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            runWave(executor, chunks, systemPrompt, template, semaphore, ordered, errors, 1, true, allIndexes(total));
-            List<Integer> missing = missingIndexes(ordered);
-            if (!missing.isEmpty()) {
-                log.info("Stage1 分离准备重试失败批次 indexes={}", missing.stream().map(i -> i + 1).toList());
-                runWave(executor, chunks, systemPrompt, template, semaphore, ordered, errors, 2, false, missing);
-            }
-        }
-        List<Integer> stillMissing = missingIndexes(ordered);
-        if (!stillMissing.isEmpty()) {
-            Throwable lastError = errors[stillMissing.getFirst()];
-            log.warn("Stage1 分离仍有失败批次 batchNum={}/{}", stillMissing.getFirst() + 1, total, lastError);
-            if (lastError instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            throw new BadRequestException(ConversationAnalysisErrorMessages.toUserMessage(lastError));
-        }
+
+        List<SeparationResult> ordered = ConcurrentBatchExecutor.execute(
+                "stage1-separation",
+                chunks,
+                properties.getBatchConcurrentLimit(),
+                SEPARATION_MAX_WAVES,
+                error -> LlmErrorClassifier.classify(error).isBatchRetryable(),
+                failure -> {
+                    log.warn("Stage1 分离仍有失败批次 batchNum={}/{}",
+                            failure.failedBatchNum(), failure.totalBatches(), failure.cause());
+                    if (failure.cause() instanceof RuntimeException runtime) {
+                        return runtime;
+                    }
+                    return new BadRequestException(ConversationAnalysisErrorMessages.toUserMessage(failure.cause()));
+                },
+                (chunk, index, batchNum, batchTotal, attempt) -> {
+                    long startedAt = System.currentTimeMillis();
+                    try {
+                        SeparationResult result = separationAi.separate(systemPrompt, template, chunk);
+                        if (isEmptySeparation(result) && !ConversationTranscriptSupport.looksLikePastedCoachPrompt(chunk)) {
+                            BadRequestException emptyBatch = new BadRequestException("分离批次未返回有效对话");
+                            recordSeparation(attempt, startedAt,
+                                    ConversationAnalysisCallLog.resultOf(emptyBatch), index, batchTotal);
+                            log.warn("Stage1 分离批次返回空结果 batchNum={}/{}, attempt={}",
+                                    batchNum, batchTotal, attempt);
+                            throw emptyBatch;
+                        }
+                        recordSeparation(attempt, startedAt, ConversationAnalysisCallLog.RESULT_OK, index, batchTotal);
+                        log.info("Stage1 分离第 {}/{} 批完成 attempt={}", batchNum, batchTotal, attempt);
+                        return result == null ? SeparationResult.builder().build() : result;
+                    } catch (RuntimeException ex) {
+                        if (!(ex instanceof BadRequestException badRequest
+                                && "分离批次未返回有效对话".equals(badRequest.getMessage()))) {
+                            recordSeparation(attempt, startedAt,
+                                    ConversationAnalysisCallLog.resultOf(ex), index, batchTotal);
+                        }
+                        throw ex;
+                    }
+                });
+
         List<ConversationMessageDto> merged = new ArrayList<>();
         for (SeparationResult result : ordered) {
             merged.addAll(messagesOf(result));
         }
         return merged;
-    }
-
-    private void runWave(
-            ExecutorService executor,
-            List<String> chunks,
-            String systemPrompt,
-            String template,
-            Semaphore semaphore,
-            List<SeparationResult> ordered,
-            Throwable[] errors,
-            int attempt,
-            boolean cancelUnstartedOnFailure,
-            List<Integer> indexes) {
-        AtomicBoolean cancelUnstarted = new AtomicBoolean(false);
-        Map<String, String> parentMdc = ConversationAnalysisCallLog.copyContext();
-        List<Future<?>> futures = new ArrayList<>();
-        for (int batchIndex : indexes) {
-            final int index = batchIndex;
-            futures.add(executor.submit(() -> {
-                ConversationAnalysisCallLog.runWithCopiedContext(parentMdc, () ->
-                        runOneBatch(chunks.get(index), systemPrompt, template, semaphore, ordered, errors,
-                                attempt, cancelUnstartedOnFailure, cancelUnstarted, chunks.size(), index));
-                return null;
-            }));
-        }
-        awaitAll(futures, cancelUnstarted);
-    }
-
-    private void runOneBatch(
-            String chunk,
-            String systemPrompt,
-            String template,
-            Semaphore semaphore,
-            List<SeparationResult> ordered,
-            Throwable[] errors,
-            int attempt,
-            boolean cancelUnstartedOnFailure,
-            AtomicBoolean cancelUnstarted,
-            int total,
-            int index) {
-        if (cancelUnstarted.get()) {
-            return;
-        }
-        try {
-            semaphore.acquire();
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            cancelUnstarted.set(true);
-            throw new BadRequestException("分批分析被中断");
-        }
-        try {
-            if (cancelUnstarted.get()) {
-                return;
-            }
-            long startedAt = System.currentTimeMillis();
-            try {
-                SeparationResult result = separationAi.separate(systemPrompt, template, chunk);
-                if (isEmptySeparation(result) && !ConversationTranscriptSupport.looksLikePastedCoachPrompt(chunk)) {
-                    BadRequestException emptyBatch = new BadRequestException("分离批次未返回有效对话");
-                    errors[index] = emptyBatch;
-                    if (cancelUnstartedOnFailure) {
-                        cancelUnstarted.set(true);
-                    }
-                    recordSeparation(attempt, startedAt, ConversationAnalysisCallLog.resultOf(emptyBatch), index, total);
-                    log.warn("Stage1 分离批次返回空结果 batchNum={}/{}, attempt={}", index + 1, total, attempt);
-                    return;
-                }
-                ordered.set(index, result == null ? SeparationResult.builder().build() : result);
-                errors[index] = null;
-                recordSeparation(attempt, startedAt, ConversationAnalysisCallLog.RESULT_OK, index, total);
-                log.info("Stage1 分离第 {}/{} 批完成 attempt={}", index + 1, total, attempt);
-            } catch (RuntimeException ex) {
-                errors[index] = ex;
-                if (cancelUnstartedOnFailure) {
-                    cancelUnstarted.set(true);
-                }
-                recordSeparation(attempt, startedAt, ConversationAnalysisCallLog.resultOf(ex), index, total);
-                log.warn("Stage1 分离失败 batchNum={}/{}, attempt={}: {}",
-                        index + 1, total, attempt, ex.toString());
-            }
-        } finally {
-            semaphore.release();
-        }
     }
 
     private void recordSeparation(int attempt, long startedAt, String result, int index, int total) {
@@ -256,31 +189,6 @@ public class ConversationSeparationCoordinator {
 
     private static boolean isEmptySeparation(SeparationResult result) {
         return result == null || CollectionUtils.isEmpty(result.getMessages());
-    }
-
-    private static void awaitAll(List<Future<?>> futures, AtomicBoolean cancelUnstarted) {
-        for (Future<?> future : futures) {
-            try {
-                future.get();
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                cancelUnstarted.set(true);
-                cancelRemaining(futures);
-                throw new BadRequestException("分批分析被中断");
-            } catch (ExecutionException ex) {
-                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
-                if (cause instanceof BadRequestException badRequest) {
-                    throw badRequest;
-                }
-                throw new BadRequestException(ConversationAnalysisErrorMessages.toUserMessage(cause));
-            }
-        }
-    }
-
-    private static void cancelRemaining(List<Future<?>> futures) {
-        for (Future<?> future : futures) {
-            future.cancel(true);
-        }
     }
 
     private static void emitSeparated(
@@ -350,24 +258,6 @@ public class ConversationSeparationCoordinator {
             chunks.add(current.toString());
         }
         return chunks.isEmpty() ? List.of(normalized) : chunks;
-    }
-
-    private static List<Integer> allIndexes(int total) {
-        List<Integer> indexes = new ArrayList<>(total);
-        for (int i = 0; i < total; i++) {
-            indexes.add(i);
-        }
-        return indexes;
-    }
-
-    private static List<Integer> missingIndexes(List<SeparationResult> ordered) {
-        List<Integer> missing = new ArrayList<>();
-        for (int i = 0; i < ordered.size(); i++) {
-            if (ordered.get(i) == null) {
-                missing.add(i);
-            }
-        }
-        return missing;
     }
 
     public record Outcome(

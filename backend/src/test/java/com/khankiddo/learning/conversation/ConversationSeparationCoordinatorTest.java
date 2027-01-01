@@ -7,6 +7,7 @@ import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.dto.conversation.ConversationAnalysisProgress;
 import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.prompt.PromptLoader;
+import dev.langchain4j.exception.AuthenticationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -227,5 +229,18 @@ class ConversationSeparationCoordinatorTest {
 
         assertThatThrownBy(() -> coordinator.separate("hello there friend", ignored -> { }))
                 .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void unlabeledBatchDoesNotRetryNonRetryableAuthError() {
+        properties.setBatchConcurrentLimit(1);
+        when(separationAi.separate(anyString(), anyString(), anyString()))
+                .thenThrow(new AuthenticationException("401"));
+
+        String raw = "alpha line stays whole here\nbeta line stays whole here\n";
+        assertThatThrownBy(() -> coordinator.separate(raw, ignored -> { }))
+                .isInstanceOf(AuthenticationException.class);
+
+        verify(separationAi, times(1)).separate(anyString(), anyString(), anyString());
     }
 }
