@@ -25,6 +25,7 @@ import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -52,7 +53,7 @@ class UserSentenceMergeClientTest {
                 chatModelFactory,
                 promptLoader,
                 new ObjectMapper(),
-                new UserSentenceMergeOutputPolicy(new SchemaLoader()),
+                new StructuredOutputNegotiator(new SchemaLoader()),
                 properties,
                 new UtteranceRouter());
     }
@@ -68,7 +69,7 @@ class UserSentenceMergeClientTest {
         List<String> merged = client.merge(messages, sentences, null);
 
         assertThat(merged).containsExactlyElementsOf(sentences);
-        verify(chatModelFactory, never()).chatForSentenceMerge(any());
+        verify(chatModelFactory, never()).chat(any(), eq(StructuredOutputContract.USER_SENTENCE_MERGE));
     }
 
     @Test
@@ -79,13 +80,13 @@ class UserSentenceMergeClientTest {
         List<String> merged = client.merge(continuingPair(), sentences, null);
 
         assertThat(merged).containsExactlyElementsOf(sentences);
-        verify(chatModelFactory, never()).chatForSentenceMerge(any());
+        verify(chatModelFactory, never()).chat(any(), eq(StructuredOutputContract.USER_SENTENCE_MERGE));
     }
 
     @Test
     void mergesShortInterjectionAndDropsIsolatedPeriodBeforeLowercase() {
         stubPrompt();
-        when(chatModelFactory.chatForSentenceMerge(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.USER_SENTENCE_MERGE))).thenReturn(chatModel);
         when(chatModel.chat(any(ChatRequest.class))).thenReturn(jsonResponse("""
                 {"groups":[[0,1],[3,4]]}
                 """));
@@ -127,7 +128,7 @@ class UserSentenceMergeClientTest {
     @Test
     void emptyAssistantRendersAsBareAiShort() {
         stubPrompt();
-        when(chatModelFactory.chatForSentenceMerge(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.USER_SENTENCE_MERGE))).thenReturn(chatModel);
         when(chatModel.chat(any(ChatRequest.class))).thenReturn(jsonResponse("""
                 {"groups":[[0],[1]]}
                 """));
@@ -147,7 +148,7 @@ class UserSentenceMergeClientTest {
     @Test
     void keepsEllipsisAbbreviationAndLowercaseContinuation() {
         stubPrompt();
-        when(chatModelFactory.chatForSentenceMerge(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.USER_SENTENCE_MERGE))).thenReturn(chatModel);
         when(chatModel.chat(any(ChatRequest.class))).thenReturn(jsonResponse("""
                 {"groups":[[0,1],[2,3],[4,5]]}
                 """));
@@ -187,7 +188,7 @@ class UserSentenceMergeClientTest {
     @Test
     void llmFailureFallsBackToOriginalSentences() {
         stubPrompt();
-        when(chatModelFactory.chatForSentenceMerge(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.USER_SENTENCE_MERGE))).thenReturn(chatModel);
         when(chatModel.chat(any(ChatRequest.class))).thenThrow(new RuntimeException("timeout"));
         List<String> sentences = List.of("We are going to", "visit the local market.");
 
@@ -199,7 +200,7 @@ class UserSentenceMergeClientTest {
     @Test
     void packsClustersWhenCandidateSentencesExceedTheLimit() {
         stubPrompt();
-        when(chatModelFactory.chatForSentenceMerge(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.USER_SENTENCE_MERGE))).thenReturn(chatModel);
         when(chatModel.chat(any(ChatRequest.class))).thenAnswer(invocation -> {
             String prompt = userText(invocation.getArgument(0));
             if (prompt.contains("[U0]") && !prompt.contains("[U60]")) {
@@ -236,7 +237,7 @@ class UserSentenceMergeClientTest {
     @Test
     void slidingWindowBreaksConflictingOverlapBoundaries() {
         stubPrompt();
-        when(chatModelFactory.chatForSentenceMerge(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.USER_SENTENCE_MERGE))).thenReturn(chatModel);
         when(chatModel.chat(any(ChatRequest.class))).thenAnswer(invocation -> {
             String prompt = userText(invocation.getArgument(0));
             if (prompt.contains("[U0]") && !prompt.contains("[U60]")) {
@@ -269,7 +270,7 @@ class UserSentenceMergeClientTest {
     void customMaxBelowSixtyLimitsEachCallAndStillAdvancesTheWindow() {
         properties.setSentenceMergeMaxSentencesPerCall(10);
         stubPrompt();
-        when(chatModelFactory.chatForSentenceMerge(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.USER_SENTENCE_MERGE))).thenReturn(chatModel);
         List<Integer> callSizes = new ArrayList<>();
         when(chatModel.chat(any(ChatRequest.class))).thenAnswer(invocation -> {
             List<Integer> indexes = indexesIn(userText(invocation.getArgument(0)));
@@ -295,7 +296,7 @@ class UserSentenceMergeClientTest {
             List<ConversationMessageDto> messages,
             List<String> sentences,
             String json) {
-        when(chatModelFactory.chatForSentenceMerge(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.USER_SENTENCE_MERGE))).thenReturn(chatModel);
         when(chatModel.chat(any(ChatRequest.class))).thenReturn(jsonResponse(json));
 
         assertThat(client.merge(messages, sentences, null)).containsExactlyElementsOf(sentences);

@@ -16,10 +16,11 @@ import com.khankiddo.learning.errant.ErrantEditAnnotationService;
 import com.khankiddo.learning.growth.NaturalExpressionCandidateFilter;
 import com.khankiddo.learning.llm.EducationalSummaryClient;
 import com.khankiddo.learning.llm.ExpressionReviewCandidate;
-import com.khankiddo.learning.llm.GrammarSystemPromptComposer;
 import com.khankiddo.learning.llm.LlmModelCatalog;
 import com.khankiddo.learning.llm.PhraseCardReviewClient;
 import com.khankiddo.learning.llm.PhraseReviewOutcome;
+import com.khankiddo.learning.llm.StructuredOutputContract;
+import com.khankiddo.learning.llm.StructuredOutputNegotiator;
 import com.khankiddo.learning.llm.UserSentenceMergeClient;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
@@ -54,7 +55,7 @@ public class ConversationAnalysisPipeline {
     private final ConversationAnalysisProperties properties;
     private final PerformanceScoringProperties performanceScoringProperties;
     private final EducationalSummaryParser summaryParser;
-    private final GrammarSystemPromptComposer grammarSystemPromptComposer;
+    private final StructuredOutputNegotiator structuredOutputNegotiator;
     private final GrammarAnalysisUserPromptBuilder grammarUserPromptBuilder;
     private final GrammarAnalysisSanitizer grammarAnalysisSanitizer;
     private final UtteranceRouter utteranceRouter;
@@ -240,8 +241,8 @@ public class ConversationAnalysisPipeline {
             return GrammarAnalysisResult.builder().build();
         }
 
-        String systemPrompt = grammarSystemPromptComposer.compose(
-                promptLoader.getSystemPromptConversationAnalysis(), model);
+        String systemPrompt = structuredOutputNegotiator.composeSystemPrompt(
+                promptLoader.getSystemPromptConversationAnalysis(), model, StructuredOutputContract.GRAMMAR_ANALYSIS);
 
         GrammarAnalysisResult grammar;
         if (englishSentences.size() > properties.getBatchThreshold()) {

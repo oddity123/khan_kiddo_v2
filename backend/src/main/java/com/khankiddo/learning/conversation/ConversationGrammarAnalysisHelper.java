@@ -6,6 +6,7 @@ import com.khankiddo.learning.dto.conversation.ConversationAnalysisProgress;
 import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.llm.LlmChatModelFactory;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
+import com.khankiddo.learning.llm.StructuredOutputContract;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
@@ -169,7 +170,7 @@ public class ConversationGrammarAnalysisHelper {
             String userPrompt,
             ResolvedLlmModel model) {
 
-        ChatModel chatModel = chatModelFactory.chatForGrammarAnalysis(model);
+        ChatModel chatModel = chatModelFactory.chat(model, StructuredOutputContract.GRAMMAR_ANALYSIS);
         ChatRequest chatRequest = ChatRequest.builder()
                 .messages(SystemMessage.from(systemPrompt), UserMessage.from(userPrompt))
                 .build();

@@ -41,7 +41,7 @@ public class PhraseCardReviewClient {
     private final LlmChatModelFactory chatModelFactory;
     private final PromptLoader promptLoader;
     private final ObjectMapper objectMapper;
-    private final PhraseCardReviewOutputPolicy outputPolicy;
+    private final StructuredOutputNegotiator outputNegotiator;
 
     public PhraseReviewOutcome review(
             List<UtteranceRouter.RoutedChineseSentence> chineseSentences,
@@ -59,9 +59,11 @@ public class PhraseCardReviewClient {
         long llmStartedAt = System.currentTimeMillis();
         try {
             String userPrompt = buildUserPrompt(slots);
-            ChatModel chatModel = chatModelFactory.chatForPhraseCardReview(model);
-            String systemPrompt = outputPolicy.composeSystemPrompt(
-                    promptLoader.getSystemPromptPhraseCardReview(), model);
+            ChatModel chatModel = chatModelFactory.chat(model, StructuredOutputContract.PHRASE_CARD_REVIEW);
+            String systemPrompt = outputNegotiator.composeSystemPrompt(
+                    promptLoader.getSystemPromptPhraseCardReview(),
+                    model,
+                    StructuredOutputContract.PHRASE_CARD_REVIEW);
             ChatRequest request = ChatRequest.builder()
                     .messages(
                             SystemMessage.from(systemPrompt),

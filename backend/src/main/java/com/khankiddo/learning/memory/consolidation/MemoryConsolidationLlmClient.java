@@ -4,10 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.khankiddo.learning.llm.LlmChatModelFactory;
 import com.khankiddo.learning.llm.LlmModelCatalog;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
+import com.khankiddo.learning.llm.StructuredJsonResponseFormat;
+import com.khankiddo.learning.llm.StructuredOutputContract;
+import com.khankiddo.learning.llm.StructuredOutputNegotiator;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
 import com.khankiddo.learning.prompt.PromptLoader;
+import com.khankiddo.learning.util.SchemaLoader;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.ChatModel;
@@ -29,12 +33,17 @@ import java.util.List;
 public class MemoryConsolidationLlmClient {
 
     public static final String STAGE_MEMORY_CONSOLIDATION = "memory_consolidation";
+    public static final StructuredOutputContract CONTRACT = StructuredOutputContract.standard(
+            "memory-consolidation",
+            StructuredJsonResponseFormat.MEMORY_CONSOLIDATION_SCHEMA_NAME,
+            SchemaLoader::getMemoryConsolidationSchema,
+            "键为 operations（数组）");
 
     private final LlmChatModelFactory chatModelFactory;
     private final LlmModelCatalog modelCatalog;
     private final PromptLoader promptLoader;
     private final ObjectMapper objectMapper;
-    private final MemoryConsolidationOutputPolicy outputPolicy;
+    private final StructuredOutputNegotiator outputNegotiator;
 
     public List<MemoryConsolidationResult.OperationDto> consolidate(
             MemoryConsolidationContextPrefetcher.ConsolidationContext context) {
@@ -48,9 +57,9 @@ public class MemoryConsolidationLlmClient {
                     promptLoader.getMemoryConsolidationTemplate(),
                     "context",
                     buildContextBlock(context));
-            ChatModel chatModel = chatModelFactory.chatForMemoryConsolidation(model);
-            String systemPrompt = outputPolicy.composeSystemPrompt(
-                    promptLoader.getSystemPromptMemoryConsolidation(), model);
+            ChatModel chatModel = chatModelFactory.chat(model, CONTRACT);
+            String systemPrompt = outputNegotiator.composeSystemPrompt(
+                    promptLoader.getSystemPromptMemoryConsolidation(), model, CONTRACT);
             ChatRequest request = ChatRequest.builder()
                     .messages(SystemMessage.from(systemPrompt), UserMessage.from(userPrompt))
                     .build();

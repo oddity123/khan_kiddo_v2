@@ -21,6 +21,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,7 +44,7 @@ class PhraseCardReviewClientTest {
     void setUp() {
         client = new PhraseCardReviewClient(
                 chatModelFactory, promptLoader, new ObjectMapper(),
-                new PhraseCardReviewOutputPolicy(new SchemaLoader()));
+                new StructuredOutputNegotiator(new SchemaLoader()));
     }
 
     @Test
@@ -52,13 +53,13 @@ class PhraseCardReviewClientTest {
 
         assertThat(outcome.chineseExpressions()).isEmpty();
         assertThat(outcome.expressionPhrases()).isEmpty();
-        verify(chatModelFactory, never()).chatForPhraseCardReview(any());
+        verify(chatModelFactory, never()).chat(any(), eq(StructuredOutputContract.PHRASE_CARD_REVIEW));
     }
 
     @Test
     void review_mergesChineseAndExpressionByIndex_withReason() throws Exception {
         stubPrompt();
-        when(chatModelFactory.chatForPhraseCardReview(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.PHRASE_CARD_REVIEW))).thenReturn(chatModel);
 
         String json = """
                 {
@@ -121,7 +122,7 @@ class PhraseCardReviewClientTest {
     @Test
     void review_expressionOnly_stillCallsLlm() throws Exception {
         stubPrompt();
-        when(chatModelFactory.chatForPhraseCardReview(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.PHRASE_CARD_REVIEW))).thenReturn(chatModel);
         String json = """
                 {
                   "items": [
@@ -157,7 +158,7 @@ class PhraseCardReviewClientTest {
     @Test
     void review_dedupesChineseByFront_keepsFirst_andDropsEmptyFocus() throws Exception {
         stubPrompt();
-        when(chatModelFactory.chatForPhraseCardReview(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.PHRASE_CARD_REVIEW))).thenReturn(chatModel);
 
         String json = """
                 {
@@ -188,7 +189,7 @@ class PhraseCardReviewClientTest {
     @Test
     void review_onFailure_chineseEmptySuggestions_expressionEmpty() {
         stubPrompt();
-        when(chatModelFactory.chatForPhraseCardReview(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.PHRASE_CARD_REVIEW))).thenReturn(chatModel);
         when(chatModel.chat(any(ChatRequest.class))).thenThrow(new RuntimeException("LLM down"));
 
         PhraseReviewOutcome outcome = client.review(
@@ -207,7 +208,7 @@ class PhraseCardReviewClientTest {
     @Test
     void review_skipsExpressionItemMissingFrontOrBack() throws Exception {
         stubPrompt();
-        when(chatModelFactory.chatForPhraseCardReview(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.PHRASE_CARD_REVIEW))).thenReturn(chatModel);
         String json = """
                 {
                   "items": [

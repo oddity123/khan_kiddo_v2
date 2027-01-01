@@ -6,6 +6,7 @@ import com.khankiddo.learning.dto.conversation.ConversationAnalysisProgress;
 import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.llm.LlmChatModelFactory;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
+import com.khankiddo.learning.llm.StructuredOutputContract;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -29,6 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,7 +49,7 @@ class ConversationGrammarAnalysisHelperTest {
     @BeforeEach
     void setUp() {
         helper = new ConversationGrammarAnalysisHelper(chatModelFactory, new ObjectMapper());
-        when(chatModelFactory.chatForGrammarAnalysis(any())).thenReturn(chatModel);
+        when(chatModelFactory.chat(any(), eq(StructuredOutputContract.GRAMMAR_ANALYSIS))).thenReturn(chatModel);
     }
 
     @Test

@@ -4,10 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.khankiddo.learning.llm.LlmChatModelFactory;
 import com.khankiddo.learning.llm.LlmModelCatalog;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
+import com.khankiddo.learning.llm.StructuredJsonResponseFormat;
+import com.khankiddo.learning.llm.StructuredOutputContract;
+import com.khankiddo.learning.llm.StructuredOutputNegotiator;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
 import com.khankiddo.learning.prompt.PromptLoader;
+import com.khankiddo.learning.util.SchemaLoader;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.ChatModel;
@@ -30,12 +34,17 @@ import java.util.List;
 public class MemoryAssessmentLlmClient {
 
     public static final String STAGE_MEMORY_ASSESSMENT = "memory_assessment";
+    public static final StructuredOutputContract CONTRACT = StructuredOutputContract.standard(
+            "memory-assessment",
+            StructuredJsonResponseFormat.MEMORY_ASSESSMENT_SCHEMA_NAME,
+            SchemaLoader::getMemoryAssessmentSchema,
+            "键为 evaluations（数组）");
 
     private final LlmChatModelFactory chatModelFactory;
     private final LlmModelCatalog modelCatalog;
     private final PromptLoader promptLoader;
     private final ObjectMapper objectMapper;
-    private final MemoryAssessmentOutputPolicy outputPolicy;
+    private final StructuredOutputNegotiator outputNegotiator;
 
     public List<MemoryAssessmentResult.EvaluationDto> evaluate(AssessmentPromptContext context) {
         if (context == null
@@ -50,9 +59,9 @@ public class MemoryAssessmentLlmClient {
                     promptLoader.getMemoryAssessmentTemplate(),
                     "context",
                     buildContextBlock(context));
-            ChatModel chatModel = chatModelFactory.chatForMemoryAssessment(model);
-            String systemPrompt = outputPolicy.composeSystemPrompt(
-                    promptLoader.getSystemPromptMemoryAssessment(), model);
+            ChatModel chatModel = chatModelFactory.chat(model, CONTRACT);
+            String systemPrompt = outputNegotiator.composeSystemPrompt(
+                    promptLoader.getSystemPromptMemoryAssessment(), model, CONTRACT);
             ChatRequest request = ChatRequest.builder()
                     .messages(
                             SystemMessage.from(systemPrompt),

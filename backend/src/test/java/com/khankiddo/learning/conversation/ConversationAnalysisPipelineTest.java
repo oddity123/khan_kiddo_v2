@@ -15,10 +15,10 @@ import com.khankiddo.learning.growth.NaturalExpressionCandidateFilter;
 import com.khankiddo.learning.knowledge.HabitCardScorer;
 import com.khankiddo.learning.knowledge.PointDictionary;
 import com.khankiddo.learning.llm.EducationalSummaryClient;
-import com.khankiddo.learning.llm.GrammarSystemPromptComposer;
 import com.khankiddo.learning.llm.LlmModelCatalog;
 import com.khankiddo.learning.llm.PhraseCardReviewClient;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
+import com.khankiddo.learning.llm.StructuredOutputNegotiator;
 import com.khankiddo.learning.llm.UserSentenceMergeClient;
 import com.khankiddo.learning.prompt.PromptLoader;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +61,7 @@ class ConversationAnalysisPipelineTest {
     @Mock
     private EducationalSummaryParser summaryParser;
     @Mock
-    private GrammarSystemPromptComposer grammarSystemPromptComposer;
+    private StructuredOutputNegotiator structuredOutputNegotiator;
     @Mock
     private GrammarAnalysisUserPromptBuilder grammarUserPromptBuilder;
     @Mock
@@ -92,7 +92,7 @@ class ConversationAnalysisPipelineTest {
                 properties,
                 performanceScoringProperties,
                 summaryParser,
-                grammarSystemPromptComposer,
+                structuredOutputNegotiator,
                 grammarUserPromptBuilder,
                 new GrammarAnalysisSanitizer(properties, pointDictionary),
                 new UtteranceRouter(),
@@ -112,7 +112,7 @@ class ConversationAnalysisPipelineTest {
                 .config(config)
                 .build());
         when(promptLoader.getSystemPromptConversationAnalysis()).thenReturn("grammar-system");
-        when(grammarSystemPromptComposer.compose(anyString(), any())).thenReturn("composed");
+        when(structuredOutputNegotiator.composeSystemPrompt(anyString(), any(), any())).thenReturn("composed");
         when(grammarUserPromptBuilder.buildFromUserSentences(any())).thenReturn("grammar-user");
         when(habitCardScorer.score(any())).thenReturn(
                 new HabitCardScorer.HabitScoreResult(null, List.of(), List.of()));

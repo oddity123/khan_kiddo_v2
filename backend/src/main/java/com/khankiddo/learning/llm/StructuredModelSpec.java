@@ -5,12 +5,13 @@ import lombok.Builder;
 import lombok.Value;
 
 /**
- * Stage2 语法分析流式模型构建参数。
+ * 经协商后的结构化输出模型构建规格。
  */
 @Value
 @Builder
-public class GrammarStreamingModelSpec {
+public class StructuredModelSpec {
 
+    StructuredOutputMode mode;
     String cacheSuffix;
     ResponseFormat responseFormat;
     boolean strictJsonSchema;

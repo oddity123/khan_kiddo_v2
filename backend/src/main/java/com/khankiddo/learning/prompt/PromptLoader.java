@@ -8,13 +8,17 @@ import org.springframework.util.StringUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 加载 classpath 下按功能分目录的 prompt 模板（{@code templates/prompts/} 下各功能子目录），
+ * 加载并缓存 classpath 下按功能分目录的 prompt 模板（{@code templates/prompts/} 下各功能子目录），
  * 便于与 LangChain4j AiService 组合。
  */
 @Component
 public class PromptLoader {
+
+    private final Map<String, String> cache = new ConcurrentHashMap<>();
 
     public String getSystemPromptConversationAnalysis() {
         return readPrompt("grammar-analysis/system.txt");
@@ -89,6 +93,10 @@ public class PromptLoader {
     }
 
     private String readPrompt(String relativePath) {
+        return cache.computeIfAbsent(relativePath, this::loadPrompt);
+    }
+
+    private String loadPrompt(String relativePath) {
         ClassPathResource resource = new ClassPathResource("templates/prompts/" + relativePath);
         try (InputStream inputStream = resource.getInputStream()) {
             byte[] bytes = FileCopyUtils.copyToByteArray(inputStream);

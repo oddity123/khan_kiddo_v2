@@ -44,7 +44,7 @@ public class UserSentenceMergeClient {
     private final LlmChatModelFactory chatModelFactory;
     private final PromptLoader promptLoader;
     private final ObjectMapper objectMapper;
-    private final UserSentenceMergeOutputPolicy outputPolicy;
+    private final StructuredOutputNegotiator outputNegotiator;
     private final ConversationAnalysisProperties properties;
     private final UtteranceRouter utteranceRouter;
 
@@ -161,9 +161,11 @@ public class UserSentenceMergeClient {
                     promptLoader.getUserSentenceMergeTemplate(),
                     "clusters",
                     formatClusters(clusters));
-            ChatModel chatModel = chatModelFactory.chatForSentenceMerge(model);
-            String systemPrompt = outputPolicy.composeSystemPrompt(
-                    promptLoader.getSystemPromptUserSentenceMerge(), model);
+            ChatModel chatModel = chatModelFactory.chat(model, StructuredOutputContract.USER_SENTENCE_MERGE);
+            String systemPrompt = outputNegotiator.composeSystemPrompt(
+                    promptLoader.getSystemPromptUserSentenceMerge(),
+                    model,
+                    StructuredOutputContract.USER_SENTENCE_MERGE);
             ChatResponse response = chatModel.chat(ChatRequest.builder()
                     .messages(SystemMessage.from(systemPrompt), UserMessage.from(userPrompt))
                     .build());
