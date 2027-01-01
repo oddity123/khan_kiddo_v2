@@ -1,6 +1,5 @@
-package com.khankiddo.learning.memory;
+package com.khankiddo.learning.conversation;
 
-import com.khankiddo.learning.memory.assessment.ConversationTranscriptSupport;
 import com.khankiddo.learning.prompt.PracticePromptMeta;
 import org.junit.jupiter.api.Test;
 

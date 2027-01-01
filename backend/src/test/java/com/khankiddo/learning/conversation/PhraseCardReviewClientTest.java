@@ -1,9 +1,12 @@
-package com.khankiddo.learning.llm;
+package com.khankiddo.learning.conversation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.khankiddo.learning.conversation.UtteranceRouter;
 import com.khankiddo.learning.dto.conversation.ChineseExpressionDto;
 import com.khankiddo.learning.dto.conversation.ExpressionPhraseDto;
+import com.khankiddo.learning.llm.LlmChatModelFactory;
+import com.khankiddo.learning.llm.StructuredLlmInvoker;
+import com.khankiddo.learning.llm.StructuredOutputContract;
+import com.khankiddo.learning.llm.StructuredOutputNegotiator;
 import com.khankiddo.learning.prompt.PromptLoader;
 import com.khankiddo.learning.util.SchemaLoader;
 import dev.langchain4j.data.message.AiMessage;
@@ -57,7 +60,7 @@ class PhraseCardReviewClientTest {
     }
 
     @Test
-    void review_mergesChineseAndExpressionByIndex_withReason() throws Exception {
+    void review_mergesChineseAndExpressionByIndex_withReason() {
         stubPrompt();
         when(chatModelFactory.chat(any(), eq(StructuredOutputContract.PHRASE_CARD_REVIEW))).thenReturn(chatModel);
 
@@ -120,7 +123,7 @@ class PhraseCardReviewClientTest {
     }
 
     @Test
-    void review_expressionOnly_stillCallsLlm() throws Exception {
+    void review_expressionOnly_stillCallsLlm() {
         stubPrompt();
         when(chatModelFactory.chat(any(), eq(StructuredOutputContract.PHRASE_CARD_REVIEW))).thenReturn(chatModel);
         String json = """
@@ -156,7 +159,7 @@ class PhraseCardReviewClientTest {
     }
 
     @Test
-    void review_dedupesChineseByFront_keepsFirst_andDropsEmptyFocus() throws Exception {
+    void review_dedupesChineseByFront_keepsFirst_andDropsEmptyFocus() {
         stubPrompt();
         when(chatModelFactory.chat(any(), eq(StructuredOutputContract.PHRASE_CARD_REVIEW))).thenReturn(chatModel);
 
@@ -206,7 +209,7 @@ class PhraseCardReviewClientTest {
     }
 
     @Test
-    void review_skipsExpressionItemMissingFrontOrBack() throws Exception {
+    void review_skipsExpressionItemMissingFrontOrBack() {
         stubPrompt();
         when(chatModelFactory.chat(any(), eq(StructuredOutputContract.PHRASE_CARD_REVIEW))).thenReturn(chatModel);
         String json = """

@@ -268,4 +268,21 @@ class ConversationSeparationCoordinatorTest {
 
         verify(structuredLlmInvoker, times(1)).invoke(any());
     }
+
+    @Test
+    void validateContentRejectsBlankTooShortAndTooLong() {
+        properties.setMinContentLength(5);
+        properties.setMaxContentLength(10);
+
+        assertThatThrownBy(() -> coordinator.validateContent("   "))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("对话内容不能为空");
+        assertThatThrownBy(() -> coordinator.validateContent("1234"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("需大于 5");
+        assertThatThrownBy(() -> coordinator.validateContent("12345678901"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("不能超过 10");
+        coordinator.validateContent("  12345  ");
+    }
 }

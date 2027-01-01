@@ -1,4 +1,4 @@
-package com.khankiddo.learning.memory.assessment;
+package com.khankiddo.learning.conversation;
 
 import com.khankiddo.learning.prompt.PracticePromptMeta;
 import com.khankiddo.learning.prompt.PracticePromptMetaSupport;
@@ -180,7 +180,7 @@ public final class ConversationTranscriptSupport {
     }
 
     public static boolean isQuoteGroundedInUserSpeech(String quote, List<String> userUtterances) {
-        if (!StringUtils.hasText(quote) || userUtterances == null || userUtterances.isEmpty()) {
+        if (!StringUtils.hasText(quote) || CollectionUtils.isEmpty(userUtterances)) {
             return false;
         }
         String normalizedQuote = normalizeForMatch(quote);

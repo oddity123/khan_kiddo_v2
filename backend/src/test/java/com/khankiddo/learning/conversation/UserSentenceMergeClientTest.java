@@ -1,9 +1,12 @@
-package com.khankiddo.learning.llm;
+package com.khankiddo.learning.conversation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.khankiddo.learning.ai.conversation.model.ConversationMessageDto;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
-import com.khankiddo.learning.conversation.UtteranceRouter;
+import com.khankiddo.learning.llm.LlmChatModelFactory;
+import com.khankiddo.learning.llm.StructuredLlmInvoker;
+import com.khankiddo.learning.llm.StructuredOutputContract;
+import com.khankiddo.learning.llm.StructuredOutputNegotiator;
 import com.khankiddo.learning.prompt.PromptLoader;
 import com.khankiddo.learning.util.SchemaLoader;
 import dev.langchain4j.data.message.AiMessage;

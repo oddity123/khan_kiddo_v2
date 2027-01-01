@@ -1,10 +1,13 @@
-package com.khankiddo.learning.llm;
+package com.khankiddo.learning.conversation;
 
 import com.khankiddo.learning.ai.conversation.model.PhraseCardReviewItemDto;
 import com.khankiddo.learning.ai.conversation.model.PhraseCardReviewResult;
-import com.khankiddo.learning.conversation.UtteranceRouter;
 import com.khankiddo.learning.dto.conversation.ChineseExpressionDto;
 import com.khankiddo.learning.dto.conversation.ExpressionPhraseDto;
+import com.khankiddo.learning.llm.ResolvedLlmModel;
+import com.khankiddo.learning.llm.StructuredLlmCall;
+import com.khankiddo.learning.llm.StructuredLlmInvoker;
+import com.khankiddo.learning.llm.StructuredOutputContract;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.prompt.PromptLoader;
 import lombok.RequiredArgsConstructor;

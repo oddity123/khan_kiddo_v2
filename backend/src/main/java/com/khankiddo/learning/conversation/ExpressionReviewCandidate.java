@@ -1,4 +1,4 @@
-package com.khankiddo.learning.llm;
+package com.khankiddo.learning.conversation;
 
 /**
  * Phrase Review 输入侧的英文 unnatural 候选（已由 Java 侧 NATURAL 过滤）。

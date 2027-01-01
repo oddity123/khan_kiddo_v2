@@ -1,45 +1,37 @@
 package com.khankiddo.learning.growth;
 
-import com.khankiddo.learning.conversation.ErrorPointSpanSupport;
+import com.khankiddo.learning.conversation.NaturalExpressionCriteria;
 import com.khankiddo.learning.knowledge.PointDictionary;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
-import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 
 /**
- * 短表达积累候选过滤：{@code expressionCardEligible == true} + 实质 suggestion / 可用 point 片段。
+ * 短表达积累候选过滤（落库实体适配器）：委托 {@link NaturalExpressionCriteria}。
  */
 @Component
-@RequiredArgsConstructor
 public class NaturalExpressionCandidateFilter {
 
-    private final PointDictionary pointDictionary;
+    private final NaturalExpressionCriteria criteria;
+
+    @Autowired
+    public NaturalExpressionCandidateFilter(NaturalExpressionCriteria criteria) {
+        this.criteria = criteria;
+    }
+
+    public NaturalExpressionCandidateFilter(PointDictionary pointDictionary) {
+        this(new NaturalExpressionCriteria(pointDictionary));
+    }
 
     public boolean test(ConversationAnalysisItem item) {
-        if (item == null || !StringUtils.hasText(item.getPointId())) {
+        if (ObjectUtils.isEmpty(item)) {
             return false;
         }
-        var definition = pointDictionary.resolveOrFallback(item.getPointId());
-        if (!definition.isExpressionCardEligible()) {
-            return false;
-        }
-        return hasUsablePoint(item.getErrorPoint())
-                || hasSubstantiveSuggestion(item.getOriginalSentence(), item.getSuggestion());
-    }
-
-    private static boolean hasUsablePoint(String errorPoint) {
-        ErrorPointSpanSupport.Span span = ErrorPointSpanSupport.parse(errorPoint);
-        if (span == null) {
-            return false;
-        }
-        return FocusPhraseTextSupport.hasSubstantiveDiff(span.wrong(), span.correct());
-    }
-
-    private static boolean hasSubstantiveSuggestion(String original, String suggestion) {
-        if (!StringUtils.hasText(suggestion)) {
-            return false;
-        }
-        return FocusPhraseTextSupport.hasSubstantiveDiff(original, suggestion);
+        return criteria.isEligible(
+                item.getPointId(),
+                item.getOriginalSentence(),
+                item.getSuggestion(),
+                item.getErrorPoint());
     }
 }

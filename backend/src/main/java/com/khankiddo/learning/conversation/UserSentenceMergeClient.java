@@ -1,14 +1,15 @@
-package com.khankiddo.learning.llm;
+package com.khankiddo.learning.conversation;
 
 import com.khankiddo.learning.ai.conversation.model.ConversationMessageDto;
 import com.khankiddo.learning.ai.conversation.model.UserSentenceMergeResult;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
-import com.khankiddo.learning.conversation.UserSentenceMergeClusterer;
 import com.khankiddo.learning.conversation.UserSentenceMergeClusterer.Cluster;
 import com.khankiddo.learning.conversation.UserSentenceMergeClusterer.IndexedSentence;
 import com.khankiddo.learning.conversation.UserSentenceMergeClusterer.Plan;
-import com.khankiddo.learning.conversation.UserSentenceMergeJoiner;
-import com.khankiddo.learning.conversation.UtteranceRouter;
+import com.khankiddo.learning.llm.ResolvedLlmModel;
+import com.khankiddo.learning.llm.StructuredLlmCall;
+import com.khankiddo.learning.llm.StructuredLlmInvoker;
+import com.khankiddo.learning.llm.StructuredOutputContract;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.prompt.PromptLoader;
 import lombok.RequiredArgsConstructor;

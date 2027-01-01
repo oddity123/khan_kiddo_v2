@@ -11,14 +11,10 @@ import com.khankiddo.learning.dto.conversation.ConversationAnalysisRequest;
 import com.khankiddo.learning.dto.conversation.ConversationAnalysisResultDto;
 import com.khankiddo.learning.dto.conversation.EducationalSummaryDto;
 import com.khankiddo.learning.errant.ErrantEditAnnotationService;
-import com.khankiddo.learning.growth.NaturalExpressionCandidateFilter;
 import com.khankiddo.learning.knowledge.HabitCardScorer;
 import com.khankiddo.learning.knowledge.PointDictionary;
-import com.khankiddo.learning.llm.EducationalSummaryClient;
 import com.khankiddo.learning.llm.LlmModelCatalog;
-import com.khankiddo.learning.llm.PhraseCardReviewClient;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
-import com.khankiddo.learning.llm.UserSentenceMergeClient;
 import com.khankiddo.learning.prompt.PromptLoader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,8 +62,6 @@ class ConversationAnalysisPipelineTest {
     @Mock
     private PhraseCardReviewClient phraseCardReviewClient;
     @Mock
-    private NaturalExpressionCandidateFilter naturalExpressionCandidateFilter;
-    @Mock
     private HabitCardScorer habitCardScorer;
     @Mock
     private ErrantEditAnnotationService errantEditAnnotationService;
@@ -79,25 +73,34 @@ class ConversationAnalysisPipelineTest {
         ConversationAnalysisProperties properties = new ConversationAnalysisProperties();
         PerformanceScoringProperties performanceScoringProperties = new PerformanceScoringProperties();
         PointDictionary pointDictionary = PointDictionary.loadFromClasspath(DICTIONARY_CLASSPATH);
-        pipeline = new ConversationAnalysisPipeline(
-                separationCoordinator,
+        ConversationGrammarStage grammarStage = new ConversationGrammarStage(
+                promptLoader,
+                grammarUserPromptBuilder,
                 grammarAnalysisHelper,
                 batchAnalyzer,
-                summaryClient,
-                modelCatalog,
-                promptLoader,
-                properties,
-                performanceScoringProperties,
-                summaryParser,
-                grammarUserPromptBuilder,
                 new GrammarAnalysisSanitizer(properties, pointDictionary),
-                new UtteranceRouter(),
-                userSentenceMergeClient,
-                phraseCardReviewClient,
-                naturalExpressionCandidateFilter,
+                properties);
+        ConversationAnalysisResultAssembler resultAssembler = new ConversationAnalysisResultAssembler(
                 pointDictionary,
+                errantEditAnnotationService,
                 habitCardScorer,
-                errantEditAnnotationService);
+                performanceScoringProperties);
+        PhraseCardReviewStage phraseCardReviewStage = new PhraseCardReviewStage(
+                phraseCardReviewClient,
+                new NaturalExpressionCriteria(pointDictionary));
+        EducationalSummaryStage educationalSummaryStage = new EducationalSummaryStage(
+                summaryClient,
+                promptLoader,
+                summaryParser);
+        pipeline = new ConversationAnalysisPipeline(
+                modelCatalog,
+                separationCoordinator,
+                userSentenceMergeClient,
+                new UtteranceRouter(),
+                grammarStage,
+                resultAssembler,
+                phraseCardReviewStage,
+                educationalSummaryStage);
 
         LlmModelProperties.ModelConfig config = new LlmModelProperties.ModelConfig();
         config.setModelName("test-model");

@@ -2,31 +2,28 @@ package com.khankiddo.learning.conversation;
 
 import com.khankiddo.learning.dto.conversation.AnalysisErrorDto;
 import com.khankiddo.learning.dto.conversation.AnalysisItemDto;
-import com.khankiddo.learning.growth.NaturalExpressionCandidateFilter;
 import com.khankiddo.learning.knowledge.PointDictionary;
-import com.khankiddo.learning.llm.ExpressionReviewCandidate;
-import com.khankiddo.learning.model.ConversationAnalysisItem;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.util.CollectionUtils;
+import org.mockito.Mockito;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.apache.commons.lang3.ObjectUtils.isEmpty;
 
 /**
- * 覆盖 Pipeline 侧 NATURAL 过滤入模候选收集逻辑（与 {@link ConversationAnalysisPipeline} 同构）。
+ * 覆盖 Stage 2.5 NATURAL 过滤入模候选收集逻辑（直接调用 {@link PhraseCardReviewStage}）。
  */
 class ConversationAnalysisPipelinePhraseCandidatesTest {
 
-    private static NaturalExpressionCandidateFilter filter;
+    private static PhraseCardReviewStage stage;
 
     @BeforeAll
     static void setUp() {
         PointDictionary dictionary = PointDictionary.loadFromClasspath("knowledge/point-dictionary-v1.json");
-        filter = new NaturalExpressionCandidateFilter(dictionary);
+        stage = new PhraseCardReviewStage(
+                Mockito.mock(PhraseCardReviewClient.class),
+                new NaturalExpressionCriteria(dictionary));
     }
 
     @Test
@@ -63,43 +60,10 @@ class ConversationAnalysisPipelinePhraseCandidatesTest {
                 .build();
 
         List<ExpressionReviewCandidate> candidates =
-                collectNaturalExpressionCandidates(List.of(collocation, feelEdAdj, style));
+                stage.collectNaturalExpressionCandidates(List.of(collocation, feelEdAdj, style));
 
         assertThat(candidates).hasSize(1);
         assertThat(candidates.get(0).sentenceId()).isEqualTo(1L);
         assertThat(candidates.get(0).pointId()).isEqualTo("COLLOCATION");
-    }
-
-    /** 与 Pipeline#collectNaturalExpressionCandidates 同构，避免反射构造胖依赖。 */
-    private static List<ExpressionReviewCandidate> collectNaturalExpressionCandidates(
-            List<AnalysisItemDto> items) {
-        if (CollectionUtils.isEmpty(items)) {
-            return List.of();
-        }
-        List<ExpressionReviewCandidate> candidates = new ArrayList<>();
-        for (AnalysisItemDto item : items) {
-            if (isEmpty(item) || CollectionUtils.isEmpty(item.getErrors())) {
-                continue;
-            }
-            for (AnalysisErrorDto error : item.getErrors()) {
-                ConversationAnalysisItem probe = ConversationAnalysisItem.builder()
-                        .sentenceId(item.getSentenceId())
-                        .pointId(error.getPointId())
-                        .originalSentence(item.getOriginalSentence())
-                        .errorPoint(error.getPoint())
-                        .suggestion(item.getSuggestion())
-                        .build();
-                if (!filter.test(probe)) {
-                    continue;
-                }
-                candidates.add(new ExpressionReviewCandidate(
-                        item.getSentenceId(),
-                        item.getOriginalSentence(),
-                        item.getSuggestion(),
-                        error.getPoint(),
-                        error.getPointId()));
-            }
-        }
-        return candidates;
     }
 }

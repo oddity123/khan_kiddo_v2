@@ -3,6 +3,7 @@ package com.khankiddo.learning.memory.assessment;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.khankiddo.learning.config.WeaknessMemoryProperties;
+import com.khankiddo.learning.conversation.ConversationTranscriptSupport;
 import com.khankiddo.learning.mapper.ConversationAnalysisItemMapper;
 import com.khankiddo.learning.mapper.ConversationAnalysisMapper;
 import com.khankiddo.learning.memory.domain.MemoryEvent;

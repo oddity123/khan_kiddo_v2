@@ -13,9 +13,8 @@ import com.khankiddo.learning.llm.ResolvedLlmModel;
 import com.khankiddo.learning.llm.StructuredLlmCall;
 import com.khankiddo.learning.llm.StructuredLlmInvoker;
 import com.khankiddo.learning.llm.StructuredOutputContract;
+import com.khankiddo.learning.conversation.ConversationTranscriptSupport.Turn;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
-import com.khankiddo.learning.memory.assessment.ConversationTranscriptSupport;
-import com.khankiddo.learning.memory.assessment.ConversationTranscriptSupport.Turn;
 import com.khankiddo.learning.prompt.PromptLoader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +41,19 @@ public class ConversationSeparationCoordinator {
     private final LlmModelCatalog modelCatalog;
     private final PromptLoader promptLoader;
     private final ConversationAnalysisProperties properties;
+
+    public void validateContent(String rawContent) {
+        if (!StringUtils.hasText(rawContent)) {
+            throw new BadRequestException("对话内容不能为空");
+        }
+        int len = rawContent.trim().length();
+        if (len < properties.getMinContentLength()) {
+            throw new BadRequestException("对话内容长度需大于 " + properties.getMinContentLength() + " 个字符");
+        }
+        if (len > properties.getMaxContentLength()) {
+            throw new BadRequestException("对话内容长度不能超过 " + properties.getMaxContentLength() + " 个字符");
+        }
+    }
 
     public Outcome separate(String rawContent, Consumer<ConversationAnalysisProgress> onProgress) {
         String content = StringUtils.hasText(rawContent) ? rawContent.trim() : "";

@@ -1,4 +1,4 @@
-package com.khankiddo.learning.llm;
+package com.khankiddo.learning.conversation;
 
 import com.khankiddo.learning.dto.conversation.ChineseExpressionDto;
 import com.khankiddo.learning.dto.conversation.ExpressionPhraseDto;

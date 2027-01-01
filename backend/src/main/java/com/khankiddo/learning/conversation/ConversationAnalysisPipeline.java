@@ -1,71 +1,40 @@
 package com.khankiddo.learning.conversation;
 
-import com.khankiddo.learning.ai.conversation.model.*;
-import com.khankiddo.learning.config.ConversationAnalysisProperties;
-import com.khankiddo.learning.config.PerformanceScoringProperties;
-import com.khankiddo.learning.conversation.scoring.PerformanceScoringInput;
-import com.khankiddo.learning.dto.conversation.*;
+import com.khankiddo.learning.ai.conversation.model.GrammarAnalysisResult;
+import com.khankiddo.learning.dto.conversation.ConversationAnalysisProgress;
+import com.khankiddo.learning.dto.conversation.ConversationAnalysisRequest;
+import com.khankiddo.learning.dto.conversation.ConversationAnalysisResultDto;
 import com.khankiddo.learning.exception.BadRequestException;
-import com.khankiddo.learning.knowledge.HabitCardScorer;
-import com.khankiddo.learning.knowledge.HabitScoreInput;
-import com.khankiddo.learning.knowledge.HabitScoreSupport;
-import com.khankiddo.learning.knowledge.KnowledgePointStatsSupport;
-import com.khankiddo.learning.knowledge.PointDefinition;
-import com.khankiddo.learning.knowledge.PointDictionary;
-import com.khankiddo.learning.errant.ErrantEditAnnotationService;
-import com.khankiddo.learning.growth.NaturalExpressionCandidateFilter;
-import com.khankiddo.learning.llm.EducationalSummaryClient;
-import com.khankiddo.learning.llm.ExpressionReviewCandidate;
 import com.khankiddo.learning.llm.LlmModelCatalog;
-import com.khankiddo.learning.llm.PhraseCardReviewClient;
-import com.khankiddo.learning.llm.PhraseReviewOutcome;
-import com.khankiddo.learning.llm.UserSentenceMergeClient;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
-import com.khankiddo.learning.model.ConversationAnalysisItem;
-import com.khankiddo.learning.model.enums.ErrorLevel;
-import com.khankiddo.learning.prompt.PromptLoader;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
-import org.springframework.util.StringUtils;
 
-import java.time.LocalDateTime;
-import java.util.*;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 对话分析编排器：分离 → 候选句合并 → 语法分析 → 教育总结。
+ * 对话分析编排器：分离 → 候选句合并 → 语法分析 → 短语闪卡审核 → 教育总结。
  */
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ConversationAnalysisPipeline {
 
-    private final ConversationSeparationCoordinator separationCoordinator;
-    private final ConversationGrammarAnalysisHelper grammarAnalysisHelper;
-    private final ConversationBatchGrammarAnalyzer batchAnalyzer;
-    private final EducationalSummaryClient summaryClient;
     private final LlmModelCatalog modelCatalog;
-    private final PromptLoader promptLoader;
-    private final ConversationAnalysisProperties properties;
-    private final PerformanceScoringProperties performanceScoringProperties;
-    private final EducationalSummaryParser summaryParser;
-    private final GrammarAnalysisUserPromptBuilder grammarUserPromptBuilder;
-    private final GrammarAnalysisSanitizer grammarAnalysisSanitizer;
-    private final UtteranceRouter utteranceRouter;
+    private final ConversationSeparationCoordinator separationCoordinator;
     private final UserSentenceMergeClient userSentenceMergeClient;
-    private final PhraseCardReviewClient phraseCardReviewClient;
-    private final NaturalExpressionCandidateFilter naturalExpressionCandidateFilter;
-    private final PointDictionary pointDictionary;
-    private final HabitCardScorer habitCardScorer;
-    private final ErrantEditAnnotationService errantEditAnnotationService;
+    private final UtteranceRouter utteranceRouter;
+    private final ConversationGrammarStage grammarStage;
+    private final ConversationAnalysisResultAssembler resultAssembler;
+    private final PhraseCardReviewStage phraseCardReviewStage;
+    private final EducationalSummaryStage educationalSummaryStage;
 
     public ConversationAnalysisResultDto run(ConversationAnalysisRequest request,
-                                               String analysisId,
-                                               Consumer<ConversationAnalysisProgress> onProgress) {
+                                             String analysisId,
+                                             Consumer<ConversationAnalysisProgress> onProgress) {
         boolean ownedMdc = ConversationAnalysisCallLog.putIfAbsent(analysisId);
         long start = System.currentTimeMillis();
         try {
@@ -74,8 +43,15 @@ public class ConversationAnalysisPipeline {
             validateRequest(request);
 
             ResolvedLlmModel selectedModel = modelCatalog.resolveOrDefault(request.getModelId());
-            SeparationContext separation = separateConversation(request, onProgress);
-            requireUserSentences(separation);
+
+            onProgress.accept(ConversationAnalysisProgress.of(
+                    ConversationAnalysisProgress.STATUS_SEPARATING, "正在分离对话消息..."));
+            ConversationSeparationCoordinator.Outcome separation = separationCoordinator.separate(
+                    request.getConversationContent().trim(), onProgress);
+            if (CollectionUtils.isEmpty(separation.userSentences())) {
+                throw new BadRequestException("未能从字幕中分离出用户发言，无法进行分析");
+            }
+
             List<String> userSentences = userSentenceMergeClient.merge(
                     separation.messages(),
                     separation.userSentences(),
@@ -88,48 +64,33 @@ public class ConversationAnalysisPipeline {
                         "检测到 " + routed.chineseCount() + " 句中文表达，已跳过语法分析"));
             }
 
-            GrammarAnalysisResult grammar = analyzeGrammar(
+            GrammarAnalysisResult grammar = grammarStage.analyze(
                     routed.englishSentences(), selectedModel, analysisId, onProgress);
-            grammar = grammarAnalysisSanitizer.sanitize(grammar);
-            List<AnalysisItemDto> items = toDisplayItems(grammar);
-            // Stage2 完成后软依赖 ERRANT：仅补 R/M/U 操作编辑，不影响习惯打分
-            errantEditAnnotationService.enrich(items);
-            HabitCardScorer.HabitScoreResult habitScoreResult = buildHabitScoreResult(grammar);
+            ConversationAnalysisResultAssembler.EnrichedGrammar enriched =
+                    resultAssembler.enrich(grammar, routed.englishSentences());
 
-            PhraseReviewOutcome phraseReview = reviewPhrases(
-                    routed, items, selectedModel, onProgress);
-            List<ChineseExpressionDto> chineseExpressions = phraseReview.chineseExpressions();
-            List<ExpressionPhraseDto> expressionPhrases = phraseReview.expressionPhrases();
+            PhraseReviewOutcome phraseReview = phraseCardReviewStage.review(
+                    routed, enriched.items(), selectedModel, onProgress);
 
             int userCount = userSentences.size();
-            int cleanedErrorItemCount = grammar == null || CollectionUtils.isEmpty(grammar.getItems())
-                    ? 0
-                    : grammar.getItems().size();
-            int englishPracticeCount = PerformanceScoringInput.effectiveScoringDenominator(
-                    routed.englishSentences(),
-                    cleanedErrorItemCount,
-                    performanceScoringProperties.getMinEffectiveSentenceWords());
-            SummaryOutcome summaryOutcome = buildEducationalSummary(
+            EducationalSummaryStage.Outcome summaryOutcome = educationalSummaryStage.summarize(
                     grammar,
                     userCount,
-                    englishPracticeCount,
+                    enriched.englishPracticeCount(),
                     routed.chineseCount(),
-                    chineseExpressions,
-                    expressionPhrases,
-                    habitScoreResult.actionCards(),
+                    phraseReview.chineseExpressions(),
+                    phraseReview.expressionPhrases(),
+                    enriched.habitScoreResult().actionCards(),
                     selectedModel,
                     onProgress);
 
-            return assembleResult(
+            return resultAssembler.assemble(
                     analysisId,
                     start,
                     selectedModel,
                     userCount,
-                    englishPracticeCount,
-                    items,
-                    grammar,
-                    chineseExpressions,
-                    habitScoreResult,
+                    enriched,
+                    phraseReview.chineseExpressions(),
                     summaryOutcome);
         } finally {
             if (ownedMdc) {
@@ -152,284 +113,13 @@ public class ConversationAnalysisPipeline {
         Consumer<ConversationAnalysisProgress> progress =
                 onProgress == null ? p -> {} : onProgress;
         ResolvedLlmModel selectedModel = modelCatalog.resolveOrDefault(modelId);
-        GrammarAnalysisResult grammar = analyzeGrammar(englishSentences, selectedModel, null, progress);
-        if (grammar == null) {
-            grammar = GrammarAnalysisResult.builder().build();
-        }
-        return grammarAnalysisSanitizer.sanitize(grammar);
-    }
-
-    private SeparationContext separateConversation(ConversationAnalysisRequest request,
-                                                    Consumer<ConversationAnalysisProgress> onProgress) {
-        onProgress.accept(ConversationAnalysisProgress.of(
-                ConversationAnalysisProgress.STATUS_SEPARATING, "正在分离对话消息..."));
-        ConversationSeparationCoordinator.Outcome separation = separationCoordinator.separate(
-                request.getConversationContent().trim(), onProgress);
-        return new SeparationContext(
-                separation.messages(),
-                separation.userSentences(),
-                separation.userSentences().size(),
-                separation.aiCount());
-    }
-
-    private static void requireUserSentences(SeparationContext separation) {
-        if (CollectionUtils.isEmpty(separation.userSentences())) {
-            throw new BadRequestException("未能从字幕中分离出用户发言，无法进行分析");
-        }
-    }
-
-    private PhraseReviewOutcome reviewPhrases(
-            UtteranceRouter.RoutedUtterances routed,
-            List<AnalysisItemDto> items,
-            ResolvedLlmModel model,
-            Consumer<ConversationAnalysisProgress> onProgress) {
-        List<ExpressionReviewCandidate> expressionCandidates = collectNaturalExpressionCandidates(items);
-        if (CollectionUtils.isEmpty(routed.chineseSentences())
-                && CollectionUtils.isEmpty(expressionCandidates)) {
-            return PhraseReviewOutcome.empty();
-        }
-        onProgress.accept(ConversationAnalysisProgress.of(
-                ConversationAnalysisProgress.STATUS_ANALYZING,
-                "正在生成短语闪卡（中文词汇 + 地道表达）..."));
-        return phraseCardReviewClient.review(routed.chineseSentences(), expressionCandidates, model);
-    }
-
-    /**
-     * 模外过滤：仅 NATURAL 且有实质 suggestion/point 的错误进入 Phrase Review。
-     */
-    List<ExpressionReviewCandidate> collectNaturalExpressionCandidates(List<AnalysisItemDto> items) {
-        if (CollectionUtils.isEmpty(items)) {
-            return List.of();
-        }
-        List<ExpressionReviewCandidate> candidates = new ArrayList<>();
-        for (AnalysisItemDto item : items) {
-            if (ObjectUtils.isEmpty(item) || CollectionUtils.isEmpty(item.getErrors())) {
-                continue;
-            }
-            for (AnalysisErrorDto error : item.getErrors()) {
-                ConversationAnalysisItem probe = ConversationAnalysisItem.builder()
-                        .sentenceId(item.getSentenceId())
-                        .pointId(error.getPointId())
-                        .originalSentence(item.getOriginalSentence())
-                        .errorPoint(error.getPoint())
-                        .suggestion(item.getSuggestion())
-                        .build();
-                if (!naturalExpressionCandidateFilter.test(probe)) {
-                    continue;
-                }
-                candidates.add(new ExpressionReviewCandidate(
-                        item.getSentenceId(),
-                        item.getOriginalSentence(),
-                        item.getSuggestion(),
-                        error.getPoint(),
-                        error.getPointId()));
-            }
-        }
-        return candidates;
-    }
-
-    private GrammarAnalysisResult analyzeGrammar(List<String> englishSentences,
-                                                  ResolvedLlmModel model,
-                                                  String analysisId,
-                                                  Consumer<ConversationAnalysisProgress> onProgress) {
-        if (CollectionUtils.isEmpty(englishSentences)) {
-            onProgress.accept(ConversationAnalysisProgress.of(
-                    ConversationAnalysisProgress.STATUS_PARSING, "无纯英文句，跳过语法分析"));
-            return GrammarAnalysisResult.builder().build();
-        }
-
-        String systemPrompt = promptLoader.getSystemPromptConversationAnalysis();
-
-        GrammarAnalysisResult grammar;
-        if (englishSentences.size() > properties.getBatchThreshold()) {
-            log.info("Stage2 grammar analysis mode=chat (batched), analysisId={}, sentences={}, batchSize={}",
-                    analysisId, englishSentences.size(), properties.getBatchSize());
-            grammar = batchAnalyzer.analyzeInBatches(
-                    englishSentences, systemPrompt, model, analysisId, onProgress);
-        } else {
-            log.info("Stage2 grammar analysis mode=chat, sentences={}", englishSentences.size());
-            String userPrompt = grammarUserPromptBuilder.buildFromUserSentences(englishSentences);
-            grammar = GrammarSentenceRebinder.rebind(
-                    grammarAnalysisHelper.analyzeGrammar(systemPrompt, userPrompt, model, onProgress),
-                    englishSentences);
-        }
-        if (grammar == null) {
-            grammar = GrammarAnalysisResult.builder().build();
-        }
-
-        onProgress.accept(ConversationAnalysisProgress.of(
-                ConversationAnalysisProgress.STATUS_PARSING, "AI 分析成功，正在解析结果..."));
-        return grammar;
-    }
-
-    private SummaryOutcome buildEducationalSummary(GrammarAnalysisResult grammar,
-                                                    int userCount,
-                                                    int englishPracticeCount,
-                                                    int chineseExpressionCount,
-                                                    List<ChineseExpressionDto> chineseExpressions,
-                                                    List<ExpressionPhraseDto> expressionPhrases,
-                                                    List<ActionCardDto> actionCards,
-                                                    ResolvedLlmModel model,
-                                                    Consumer<ConversationAnalysisProgress> onProgress) {
-        onProgress.accept(ConversationAnalysisProgress.of(
-                ConversationAnalysisProgress.STATUS_SUMMARIZING, "正在生成 Top 习惯诊断..."));
-        try {
-            String summaryTemplate = promptLoader.getEducationalSummaryTemplate();
-            String summaryPrompt = promptLoader.fillTemplate(summaryTemplate, "topCardsSummary",
-                    summaryParser.formatActionCardsForDiagnosis(actionCards));
-            summaryPrompt = promptLoader.fillTemplate(summaryPrompt, "itemsSummary",
-                    summaryParser.formatItemsForSummary(grammar));
-            ActionCardDiagnosisResultDto diagnosisResult = summaryClient.diagnose(
-                    promptLoader.getSystemPromptEducationalSummary(), summaryPrompt, model);
-            EducationalSummaryDto report = summaryParser.parseActionCardDiagnosisSummary(
-                    diagnosisResult, grammar, userCount, englishPracticeCount, chineseExpressionCount, actionCards);
-            report.setChineseExpressions(chineseExpressions);
-            report.setExpressionPhrases(expressionPhrases);
-            return new SummaryOutcome(report, false, null);
-        } catch (RuntimeException ex) {
-            log.warn("Top 习惯诊断生成失败，使用默认总结: {}", ex.getMessage(), ex);
-            String reason = StringUtils.hasText(ex.getMessage())
-                    ? ex.getMessage()
-                    : ex.getClass().getSimpleName();
-            onProgress.accept(ConversationAnalysisProgress.builder()
-                    .status(ConversationAnalysisProgress.STATUS_SUMMARIZING)
-                    .message("Top 习惯诊断生成失败，已使用默认总结")
-                    .build());
-            EducationalSummaryDto report = summaryParser.defaultReport(
-                    grammar, userCount, englishPracticeCount, chineseExpressionCount);
-            report.setChineseExpressions(chineseExpressions);
-            report.setExpressionPhrases(expressionPhrases);
-            return new SummaryOutcome(report, true, reason);
-        }
-    }
-
-    private ConversationAnalysisResultDto assembleResult(String analysisId,
-                                                          long startMs,
-                                                          ResolvedLlmModel model,
-                                                          int userCount,
-                                                          int englishPracticeCount,
-                                                          List<AnalysisItemDto> items,
-                                                          GrammarAnalysisResult grammar,
-                                                          List<ChineseExpressionDto> chineseExpressions,
-                                                          HabitCardScorer.HabitScoreResult habitScoreResult,
-                                                          SummaryOutcome summaryOutcome) {
-        String summaryJson = summaryParser.toJson(summaryOutcome.report());
-        Map<String, Object> analysisResults = new LinkedHashMap<>();
-        analysisResults.put("items", items);
-        analysisResults.put("totalSentences", userCount);
-        analysisResults.put("englishPracticeCount", englishPracticeCount);
-        analysisResults.put("totalErrors", countErrors(grammar));
-        analysisResults.put("chineseExpressionCount", chineseExpressions.size());
-        analysisResults.put("educationalSummary", summaryOutcome.report());
-        analysisResults.put("actionCards", habitScoreResult.actionCards());
-        analysisResults.put("familyDistribution", habitScoreResult.familyDistribution());
-        analysisResults.put("summaryDegraded", summaryOutcome.degraded());
-        if (summaryOutcome.degraded()) {
-            analysisResults.put("summaryDegradedReason", summaryOutcome.degradedReason());
-        }
-
-        long elapsed = System.currentTimeMillis() - startMs;
-        return ConversationAnalysisResultDto.builder()
-                .analysisId(analysisId)
-                .analyzedAt(LocalDateTime.now())
-                .processingTimeMs(elapsed)
-                .status("success")
-                .analysisResults(analysisResults)
-                .educationalSummaryJson(summaryJson)
-                .llmModelId(model.getId())
-                .llmModelName(model.getConfig().getModelName())
-                .llmProvider(model.getProvider())
-                .build();
+        return grammarStage.analyze(englishSentences, selectedModel, null, progress);
     }
 
     private void validateRequest(ConversationAnalysisRequest request) {
-        if (ObjectUtils.isEmpty(request) || !StringUtils.hasText(request.getConversationContent())) {
+        if (ObjectUtils.isEmpty(request)) {
             throw new BadRequestException("对话内容不能为空");
         }
-        int len = request.getConversationContent().trim().length();
-        if (len < properties.getMinContentLength()) {
-            throw new BadRequestException("对话内容长度需大于 " + properties.getMinContentLength() + " 个字符");
-        }
-        if (len > properties.getMaxContentLength()) {
-            throw new BadRequestException("对话内容长度不能超过 " + properties.getMaxContentLength() + " 个字符");
-        }
-    }
-
-    private List<AnalysisItemDto> toDisplayItems(GrammarAnalysisResult grammar) {
-        List<AnalysisItemDto> items = new ArrayList<>();
-        if (grammar == null || CollectionUtils.isEmpty(grammar.getItems())) {
-            return items;
-        }
-        long sentenceId = 1;
-        for (GrammarSentenceItemDto raw : grammar.getItems()) {
-            List<AnalysisErrorDto> errors = new ArrayList<>();
-            if (!CollectionUtils.isEmpty(raw.getErrors())) {
-                for (GrammarErrorDto error : raw.getErrors()) {
-                    errors.add(toAnalysisErrorDto(error));
-                }
-            }
-            items.add(AnalysisItemDto.builder()
-                    .sentenceId(sentenceId++)
-                    .originalSentence(raw.getOriginalSentence())
-                    .suggestion(raw.getSuggestion())
-                    .errors(errors)
-                    .build());
-        }
-        return items;
-    }
-
-    private AnalysisErrorDto toAnalysisErrorDto(GrammarErrorDto error) {
-        PointDefinition definition = pointDictionary.resolveOrFallback(error.getPointId());
-        ErrorLevel level = resolveErrorLevel(definition.errorLevel());
-        return AnalysisErrorDto.builder()
-                .pointId(definition.pointId())
-                .type(definition.titleZh())
-                .point(error.getPoint())
-                .errorLevel(level.name())
-                .familyId(definition.familyId())
-                .familyTitleZh(KnowledgePointStatsSupport.familyTitle(pointDictionary, definition.familyId()))
-                .channel(definition.channel().getJsonValue())
-                .build();
-    }
-
-    private static ErrorLevel resolveErrorLevel(String rawLevel) {
-        if (!StringUtils.hasText(rawLevel)) {
-            return ErrorLevel.STYLE;
-        }
-        try {
-            return ErrorLevel.valueOf(rawLevel.trim());
-        } catch (IllegalArgumentException ex) {
-            return ErrorLevel.STYLE;
-        }
-    }
-
-    private HabitCardScorer.HabitScoreResult buildHabitScoreResult(GrammarAnalysisResult grammar) {
-        if (grammar == null || CollectionUtils.isEmpty(grammar.getItems())) {
-            return habitCardScorer.score(new HabitScoreInput(List.of()));
-        }
-        return habitCardScorer.score(new HabitScoreInput(
-                HabitScoreSupport.errorHitsFromGrammar(grammar, pointDictionary)));
-    }
-
-    private int countErrors(GrammarAnalysisResult grammar) {
-        if (grammar == null || CollectionUtils.isEmpty(grammar.getItems())) {
-            return 0;
-        }
-        return grammar.getItems().stream()
-                .mapToInt(item -> CollectionUtils.isEmpty(item.getErrors()) ? 0 : item.getErrors().size())
-                .sum();
-    }
-
-    private record SeparationContext(
-            List<ConversationMessageDto> messages,
-            List<String> userSentences,
-            int userCount,
-            int aiCount) {
-    }
-
-    private record SummaryOutcome(
-            EducationalSummaryDto report,
-            boolean degraded,
-            String degradedReason) {
+        separationCoordinator.validateContent(request.getConversationContent());
     }
 }
