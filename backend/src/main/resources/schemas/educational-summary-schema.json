@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "cards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "integer"
+          },
+          "habitKey": {
+            "type": "string"
+          },
+          "pointId": {
+            "type": "string"
+          },
+          "diagnosisZh": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rank",
+          "habitKey",
+          "pointId",
+          "diagnosisZh"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "cards"
+  ],
+  "additionalProperties": false
+}

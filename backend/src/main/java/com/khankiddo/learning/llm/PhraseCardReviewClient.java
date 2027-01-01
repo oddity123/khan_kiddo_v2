@@ -1,6 +1,5 @@
 package com.khankiddo.learning.llm;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.khankiddo.learning.ai.conversation.model.PhraseCardReviewItemDto;
 import com.khankiddo.learning.ai.conversation.model.PhraseCardReviewResult;
 import com.khankiddo.learning.conversation.UtteranceRouter;
@@ -8,11 +7,6 @@ import com.khankiddo.learning.dto.conversation.ChineseExpressionDto;
 import com.khankiddo.learning.dto.conversation.ExpressionPhraseDto;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.prompt.PromptLoader;
-import dev.langchain4j.data.message.SystemMessage;
-import dev.langchain4j.data.message.UserMessage;
-import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.model.chat.request.ChatRequest;
-import dev.langchain4j.model.chat.response.ChatResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -38,10 +32,8 @@ public class PhraseCardReviewClient {
     public static final String KIND_CHINESE = "chinese";
     public static final String KIND_EXPRESSION = "expression";
 
-    private final LlmChatModelFactory chatModelFactory;
+    private final StructuredLlmInvoker structuredLlmInvoker;
     private final PromptLoader promptLoader;
-    private final ObjectMapper objectMapper;
-    private final StructuredOutputNegotiator outputNegotiator;
 
     public PhraseReviewOutcome review(
             List<UtteranceRouter.RoutedChineseSentence> chineseSentences,
@@ -56,36 +48,19 @@ public class PhraseCardReviewClient {
         }
 
         List<InputSlot> slots = buildSlots(chinese, expressions);
-        long llmStartedAt = System.currentTimeMillis();
         try {
             String userPrompt = buildUserPrompt(slots);
-            ChatModel chatModel = chatModelFactory.chat(model, StructuredOutputContract.PHRASE_CARD_REVIEW);
-            String systemPrompt = outputNegotiator.composeSystemPrompt(
-                    promptLoader.getSystemPromptPhraseCardReview(),
-                    model,
-                    StructuredOutputContract.PHRASE_CARD_REVIEW);
-            ChatRequest request = ChatRequest.builder()
-                    .messages(
-                            SystemMessage.from(systemPrompt),
-                            UserMessage.from(userPrompt))
-                    .build();
-            ChatResponse response = chatModel.chat(request);
-            String json = response.aiMessage().text();
-            PhraseCardReviewResult parsed = objectMapper.readValue(json, PhraseCardReviewResult.class);
-            ConversationAnalysisCallLog.record(
-                    ConversationAnalysisCallLog.STAGE_PHRASE_REVIEW,
-                    model != null ? model.getId() : null,
-                    1,
-                    System.currentTimeMillis() - llmStartedAt,
-                    ConversationAnalysisCallLog.RESULT_OK);
+            PhraseCardReviewResult parsed = structuredLlmInvoker.invoke(
+                    StructuredLlmCall.<PhraseCardReviewResult>builder()
+                            .stage(ConversationAnalysisCallLog.STAGE_PHRASE_REVIEW)
+                            .contract(StructuredOutputContract.PHRASE_CARD_REVIEW)
+                            .model(model)
+                            .baseSystemPrompt(promptLoader.getSystemPromptPhraseCardReview())
+                            .userPrompt(userPrompt)
+                            .responseType(PhraseCardReviewResult.class)
+                            .build());
             return mergeOutcome(slots, parsed);
         } catch (Exception ex) {
-            ConversationAnalysisCallLog.record(
-                    ConversationAnalysisCallLog.STAGE_PHRASE_REVIEW,
-                    model != null ? model.getId() : null,
-                    1,
-                    System.currentTimeMillis() - llmStartedAt,
-                    ConversationAnalysisCallLog.resultOf(ex));
             log.warn("Phrase Review 失败，中文保留空建议、expression 不铸卡: {}", ex.getMessage(), ex);
             return fallbackOnFailure(chinese);
         }

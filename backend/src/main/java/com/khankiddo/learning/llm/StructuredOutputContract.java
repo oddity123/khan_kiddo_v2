@@ -37,6 +37,12 @@ public record StructuredOutputContract(
             SchemaLoader::getUserSentenceMergeSchema,
             "键为 groups（二维整数数组）");
 
+    public static final StructuredOutputContract EDUCATIONAL_SUMMARY = standard(
+            "educational-summary",
+            StructuredJsonResponseFormat.EDUCATIONAL_SUMMARY_SCHEMA_NAME,
+            SchemaLoader::getEducationalSummarySchema,
+            "键为 cards（数组）");
+
     public static StructuredOutputContract standard(
             String taskId,
             String schemaName,

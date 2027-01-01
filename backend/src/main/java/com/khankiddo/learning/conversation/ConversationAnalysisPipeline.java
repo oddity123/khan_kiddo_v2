@@ -19,8 +19,6 @@ import com.khankiddo.learning.llm.ExpressionReviewCandidate;
 import com.khankiddo.learning.llm.LlmModelCatalog;
 import com.khankiddo.learning.llm.PhraseCardReviewClient;
 import com.khankiddo.learning.llm.PhraseReviewOutcome;
-import com.khankiddo.learning.llm.StructuredOutputContract;
-import com.khankiddo.learning.llm.StructuredOutputNegotiator;
 import com.khankiddo.learning.llm.UserSentenceMergeClient;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
@@ -55,7 +53,6 @@ public class ConversationAnalysisPipeline {
     private final ConversationAnalysisProperties properties;
     private final PerformanceScoringProperties performanceScoringProperties;
     private final EducationalSummaryParser summaryParser;
-    private final StructuredOutputNegotiator structuredOutputNegotiator;
     private final GrammarAnalysisUserPromptBuilder grammarUserPromptBuilder;
     private final GrammarAnalysisSanitizer grammarAnalysisSanitizer;
     private final UtteranceRouter utteranceRouter;
@@ -241,8 +238,7 @@ public class ConversationAnalysisPipeline {
             return GrammarAnalysisResult.builder().build();
         }
 
-        String systemPrompt = structuredOutputNegotiator.composeSystemPrompt(
-                promptLoader.getSystemPromptConversationAnalysis(), model, StructuredOutputContract.GRAMMAR_ANALYSIS);
+        String systemPrompt = promptLoader.getSystemPromptConversationAnalysis();
 
         GrammarAnalysisResult grammar;
         if (englishSentences.size() > properties.getBatchThreshold()) {
@@ -283,26 +279,8 @@ public class ConversationAnalysisPipeline {
                     summaryParser.formatActionCardsForDiagnosis(actionCards));
             summaryPrompt = promptLoader.fillTemplate(summaryPrompt, "itemsSummary",
                     summaryParser.formatItemsForSummary(grammar));
-            long llmStartedAt = System.currentTimeMillis();
-            ActionCardDiagnosisResultDto diagnosisResult;
-            try {
-                diagnosisResult = summaryClient.diagnose(
-                        promptLoader.getSystemPromptEducationalSummary(), summaryPrompt, model);
-                ConversationAnalysisCallLog.record(
-                        ConversationAnalysisCallLog.STAGE_SUMMARY,
-                        model.getId(),
-                        1,
-                        System.currentTimeMillis() - llmStartedAt,
-                        ConversationAnalysisCallLog.RESULT_OK);
-            } catch (RuntimeException ex) {
-                ConversationAnalysisCallLog.record(
-                        ConversationAnalysisCallLog.STAGE_SUMMARY,
-                        model.getId(),
-                        1,
-                        System.currentTimeMillis() - llmStartedAt,
-                        ConversationAnalysisCallLog.resultOf(ex));
-                throw ex;
-            }
+            ActionCardDiagnosisResultDto diagnosisResult = summaryClient.diagnose(
+                    promptLoader.getSystemPromptEducationalSummary(), summaryPrompt, model);
             EducationalSummaryDto report = summaryParser.parseActionCardDiagnosisSummary(
                     diagnosisResult, grammar, userCount, englishPracticeCount, chineseExpressionCount, actionCards);
             report.setChineseExpressions(chineseExpressions);

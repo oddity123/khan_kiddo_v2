@@ -1,25 +1,27 @@
 package com.khankiddo.learning.llm;
 
 import com.khankiddo.learning.dto.conversation.ActionCardDiagnosisResultDto;
-import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.service.AiServices;
+import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * Stage 3 教育总结 / 行动卡诊断：单次非流式 chat，不走流式预览。
+ * Stage 3 教育总结 / 行动卡诊断：通过 {@link StructuredLlmInvoker} 单次非流式结构化调用。
  */
 @Component
 @RequiredArgsConstructor
 public class EducationalSummaryClient {
 
-    private final LlmChatModelFactory chatModelFactory;
+    private final StructuredLlmInvoker structuredLlmInvoker;
 
     public ActionCardDiagnosisResultDto diagnose(String systemPrompt, String userPrompt, ResolvedLlmModel model) {
-        ChatModel chatModel = chatModelFactory.chat(model);
-        ActionCardDiagnosisAssistant assistant = AiServices.builder(ActionCardDiagnosisAssistant.class)
-                .chatModel(chatModel)
-                .build();
-        return assistant.diagnose(systemPrompt, userPrompt);
+        return structuredLlmInvoker.invoke(StructuredLlmCall.<ActionCardDiagnosisResultDto>builder()
+                .stage(ConversationAnalysisCallLog.STAGE_SUMMARY)
+                .contract(StructuredOutputContract.EDUCATIONAL_SUMMARY)
+                .model(model)
+                .baseSystemPrompt(systemPrompt)
+                .userPrompt(userPrompt)
+                .responseType(ActionCardDiagnosisResultDto.class)
+                .build());
     }
 }

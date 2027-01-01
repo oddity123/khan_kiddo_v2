@@ -1,22 +1,15 @@
 package com.khankiddo.learning.memory.assessment;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.khankiddo.learning.llm.LlmChatModelFactory;
 import com.khankiddo.learning.llm.LlmModelCatalog;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
 import com.khankiddo.learning.llm.StructuredJsonResponseFormat;
+import com.khankiddo.learning.llm.StructuredLlmCall;
+import com.khankiddo.learning.llm.StructuredLlmInvoker;
 import com.khankiddo.learning.llm.StructuredOutputContract;
-import com.khankiddo.learning.llm.StructuredOutputNegotiator;
-import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
 import com.khankiddo.learning.prompt.PromptLoader;
 import com.khankiddo.learning.util.SchemaLoader;
-import dev.langchain4j.data.message.SystemMessage;
-import dev.langchain4j.data.message.UserMessage;
-import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.model.chat.request.ChatRequest;
-import dev.langchain4j.model.chat.response.ChatResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -40,11 +33,9 @@ public class MemoryAssessmentLlmClient {
             SchemaLoader::getMemoryAssessmentSchema,
             "键为 evaluations（数组）");
 
-    private final LlmChatModelFactory chatModelFactory;
+    private final StructuredLlmInvoker structuredLlmInvoker;
     private final LlmModelCatalog modelCatalog;
     private final PromptLoader promptLoader;
-    private final ObjectMapper objectMapper;
-    private final StructuredOutputNegotiator outputNegotiator;
 
     public List<MemoryAssessmentResult.EvaluationDto> evaluate(AssessmentPromptContext context) {
         if (context == null
@@ -53,39 +44,24 @@ public class MemoryAssessmentLlmClient {
             return List.of();
         }
         ResolvedLlmModel model = modelCatalog.resolveOrDefault(null);
-        long startedAt = System.currentTimeMillis();
         try {
             String userPrompt = promptLoader.fillTemplate(
                     promptLoader.getMemoryAssessmentTemplate(),
                     "context",
                     buildContextBlock(context));
-            ChatModel chatModel = chatModelFactory.chat(model, CONTRACT);
-            String systemPrompt = outputNegotiator.composeSystemPrompt(
-                    promptLoader.getSystemPromptMemoryAssessment(), model, CONTRACT);
-            ChatRequest request = ChatRequest.builder()
-                    .messages(
-                            SystemMessage.from(systemPrompt),
-                            UserMessage.from(userPrompt))
-                    .build();
-            ChatResponse response = chatModel.chat(request);
-            String json = response.aiMessage().text();
-            MemoryAssessmentResult parsed = objectMapper.readValue(json, MemoryAssessmentResult.class);
-            ConversationAnalysisCallLog.record(
-                    STAGE_MEMORY_ASSESSMENT,
-                    model.getId(),
-                    1,
-                    System.currentTimeMillis() - startedAt,
-                    ConversationAnalysisCallLog.RESULT_OK);
+            MemoryAssessmentResult parsed = structuredLlmInvoker.invoke(
+                    StructuredLlmCall.<MemoryAssessmentResult>builder()
+                            .stage(STAGE_MEMORY_ASSESSMENT)
+                            .contract(CONTRACT)
+                            .model(model)
+                            .baseSystemPrompt(promptLoader.getSystemPromptMemoryAssessment())
+                            .userPrompt(userPrompt)
+                            .responseType(MemoryAssessmentResult.class)
+                            .build());
             return parsed == null || CollectionUtils.isEmpty(parsed.getEvaluations())
                     ? List.of()
                     : parsed.getEvaluations();
         } catch (Exception ex) {
-            ConversationAnalysisCallLog.record(
-                    STAGE_MEMORY_ASSESSMENT,
-                    model != null ? model.getId() : null,
-                    1,
-                    System.currentTimeMillis() - startedAt,
-                    ConversationAnalysisCallLog.resultOf(ex));
             log.warn("memory assessment LLM failed analysisId={}: {}",
                     context.analysisId(), ex.getMessage(), ex);
             return List.of();

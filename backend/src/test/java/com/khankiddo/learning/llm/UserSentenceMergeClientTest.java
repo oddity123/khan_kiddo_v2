@@ -49,11 +49,11 @@ class UserSentenceMergeClientTest {
     @BeforeEach
     void setUp() {
         properties = new ConversationAnalysisProperties();
+        StructuredLlmInvoker invoker = new StructuredLlmInvoker(
+                chatModelFactory, new StructuredOutputNegotiator(new SchemaLoader()), new ObjectMapper());
         client = new UserSentenceMergeClient(
-                chatModelFactory,
+                invoker,
                 promptLoader,
-                new ObjectMapper(),
-                new StructuredOutputNegotiator(new SchemaLoader()),
                 properties,
                 new UtteranceRouter());
     }

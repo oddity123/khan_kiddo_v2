@@ -6,8 +6,11 @@ import com.khankiddo.learning.dto.conversation.ConversationAnalysisProgress;
 import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.llm.LlmChatModelFactory;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
+import com.khankiddo.learning.llm.StructuredLlmInvoker;
 import com.khankiddo.learning.llm.StructuredOutputContract;
+import com.khankiddo.learning.llm.StructuredOutputNegotiator;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
+import com.khankiddo.learning.util.SchemaLoader;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -48,7 +51,9 @@ class ConversationGrammarAnalysisHelperTest {
 
     @BeforeEach
     void setUp() {
-        helper = new ConversationGrammarAnalysisHelper(chatModelFactory, new ObjectMapper());
+        StructuredLlmInvoker invoker = new StructuredLlmInvoker(
+                chatModelFactory, new StructuredOutputNegotiator(new SchemaLoader()), new ObjectMapper());
+        helper = new ConversationGrammarAnalysisHelper(invoker);
         when(chatModelFactory.chat(any(), eq(StructuredOutputContract.GRAMMAR_ANALYSIS))).thenReturn(chatModel);
     }
 

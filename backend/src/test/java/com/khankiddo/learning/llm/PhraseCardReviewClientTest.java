@@ -42,9 +42,9 @@ class PhraseCardReviewClientTest {
 
     @BeforeEach
     void setUp() {
-        client = new PhraseCardReviewClient(
-                chatModelFactory, promptLoader, new ObjectMapper(),
-                new StructuredOutputNegotiator(new SchemaLoader()));
+        StructuredLlmInvoker invoker = new StructuredLlmInvoker(
+                chatModelFactory, new StructuredOutputNegotiator(new SchemaLoader()), new ObjectMapper());
+        client = new PhraseCardReviewClient(invoker, promptLoader);
     }
 
     @Test

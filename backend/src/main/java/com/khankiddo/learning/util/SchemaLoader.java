@@ -22,6 +22,7 @@ public class SchemaLoader {
     private static final String MEMORY_CONSOLIDATION_SCHEMA_PATH =
             "schemas/memory-consolidation-schema.json";
     private static final String USER_SENTENCE_MERGE_SCHEMA_PATH = "schemas/user-sentence-merge-schema.json";
+    private static final String EDUCATIONAL_SUMMARY_SCHEMA_PATH = "schemas/educational-summary-schema.json";
 
     private volatile String conversationAnalysisSchema;
     private volatile String conversationSeparationSchema;
@@ -29,6 +30,7 @@ public class SchemaLoader {
     private volatile String memoryAssessmentSchema;
     private volatile String memoryConsolidationSchema;
     private volatile String userSentenceMergeSchema;
+    private volatile String educationalSummarySchema;
 
     public String getConversationAnalysisSchema() {
         if (conversationAnalysisSchema == null) {
@@ -70,6 +72,13 @@ public class SchemaLoader {
             userSentenceMergeSchema = load(USER_SENTENCE_MERGE_SCHEMA_PATH);
         }
         return userSentenceMergeSchema;
+    }
+
+    public String getEducationalSummarySchema() {
+        if (educationalSummarySchema == null) {
+            educationalSummarySchema = load(EDUCATIONAL_SUMMARY_SCHEMA_PATH);
+        }
+        return educationalSummarySchema;
     }
 
     private static String load(String path) {

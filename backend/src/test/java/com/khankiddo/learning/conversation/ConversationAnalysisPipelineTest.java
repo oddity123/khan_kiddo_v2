@@ -18,7 +18,6 @@ import com.khankiddo.learning.llm.EducationalSummaryClient;
 import com.khankiddo.learning.llm.LlmModelCatalog;
 import com.khankiddo.learning.llm.PhraseCardReviewClient;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
-import com.khankiddo.learning.llm.StructuredOutputNegotiator;
 import com.khankiddo.learning.llm.UserSentenceMergeClient;
 import com.khankiddo.learning.prompt.PromptLoader;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,8 +60,6 @@ class ConversationAnalysisPipelineTest {
     @Mock
     private EducationalSummaryParser summaryParser;
     @Mock
-    private StructuredOutputNegotiator structuredOutputNegotiator;
-    @Mock
     private GrammarAnalysisUserPromptBuilder grammarUserPromptBuilder;
     @Mock
     private UserSentenceMergeClient userSentenceMergeClient;
@@ -92,7 +89,6 @@ class ConversationAnalysisPipelineTest {
                 properties,
                 performanceScoringProperties,
                 summaryParser,
-                structuredOutputNegotiator,
                 grammarUserPromptBuilder,
                 new GrammarAnalysisSanitizer(properties, pointDictionary),
                 new UtteranceRouter(),
@@ -112,7 +108,6 @@ class ConversationAnalysisPipelineTest {
                 .config(config)
                 .build());
         when(promptLoader.getSystemPromptConversationAnalysis()).thenReturn("grammar-system");
-        when(structuredOutputNegotiator.composeSystemPrompt(anyString(), any(), any())).thenReturn("composed");
         when(grammarUserPromptBuilder.buildFromUserSentences(any())).thenReturn("grammar-user");
         when(habitCardScorer.score(any())).thenReturn(
                 new HabitCardScorer.HabitScoreResult(null, List.of(), List.of()));

@@ -1,6 +1,5 @@
 package com.khankiddo.learning.llm;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.khankiddo.learning.ai.conversation.model.ConversationMessageDto;
 import com.khankiddo.learning.ai.conversation.model.UserSentenceMergeResult;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
@@ -12,11 +11,6 @@ import com.khankiddo.learning.conversation.UserSentenceMergeJoiner;
 import com.khankiddo.learning.conversation.UtteranceRouter;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.prompt.PromptLoader;
-import dev.langchain4j.data.message.SystemMessage;
-import dev.langchain4j.data.message.UserMessage;
-import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.model.chat.request.ChatRequest;
-import dev.langchain4j.model.chat.response.ChatResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -41,10 +35,8 @@ public class UserSentenceMergeClient {
     static final int BATCH_SENTENCE_LIMIT = 60;
     static final int WINDOW_OVERLAP = 20;
 
-    private final LlmChatModelFactory chatModelFactory;
+    private final StructuredLlmInvoker structuredLlmInvoker;
     private final PromptLoader promptLoader;
-    private final ObjectMapper objectMapper;
-    private final StructuredOutputNegotiator outputNegotiator;
     private final ConversationAnalysisProperties properties;
     private final UtteranceRouter utteranceRouter;
 
@@ -155,47 +147,21 @@ public class UserSentenceMergeClient {
             ResolvedLlmModel model,
             int batchNum,
             int totalBatches) {
-        long startedAt = System.currentTimeMillis();
-        try {
-            String userPrompt = promptLoader.fillTemplate(
-                    promptLoader.getUserSentenceMergeTemplate(),
-                    "clusters",
-                    formatClusters(clusters));
-            ChatModel chatModel = chatModelFactory.chat(model, StructuredOutputContract.USER_SENTENCE_MERGE);
-            String systemPrompt = outputNegotiator.composeSystemPrompt(
-                    promptLoader.getSystemPromptUserSentenceMerge(),
-                    model,
-                    StructuredOutputContract.USER_SENTENCE_MERGE);
-            ChatResponse response = chatModel.chat(ChatRequest.builder()
-                    .messages(SystemMessage.from(systemPrompt), UserMessage.from(userPrompt))
-                    .build());
-            UserSentenceMergeResult parsed = objectMapper.readValue(
-                    response.aiMessage().text(), UserSentenceMergeResult.class);
-            ConversationAnalysisCallLog.record(
-                    ConversationAnalysisCallLog.STAGE_SENTENCE_MERGE,
-                    modelId(model),
-                    1,
-                    System.currentTimeMillis() - startedAt,
-                    ConversationAnalysisCallLog.RESULT_OK,
-                    batchNum,
-                    totalBatches,
-                    ConversationAnalysisCallLog.MODE_CHAT);
-            return parsed;
-        } catch (Exception ex) {
-            ConversationAnalysisCallLog.record(
-                    ConversationAnalysisCallLog.STAGE_SENTENCE_MERGE,
-                    modelId(model),
-                    1,
-                    System.currentTimeMillis() - startedAt,
-                    ConversationAnalysisCallLog.resultOf(ex),
-                    batchNum,
-                    totalBatches,
-                    ConversationAnalysisCallLog.MODE_CHAT);
-            if (ex instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            throw new IllegalStateException(ex);
-        }
+        String userPrompt = promptLoader.fillTemplate(
+                promptLoader.getUserSentenceMergeTemplate(),
+                "clusters",
+                formatClusters(clusters));
+        return structuredLlmInvoker.invoke(StructuredLlmCall.<UserSentenceMergeResult>builder()
+                .stage(ConversationAnalysisCallLog.STAGE_SENTENCE_MERGE)
+                .contract(StructuredOutputContract.USER_SENTENCE_MERGE)
+                .model(model)
+                .baseSystemPrompt(promptLoader.getSystemPromptUserSentenceMerge())
+                .userPrompt(userPrompt)
+                .responseType(UserSentenceMergeResult.class)
+                .batchNum(batchNum)
+                .totalBatches(totalBatches)
+                .mode(ConversationAnalysisCallLog.MODE_CHAT)
+                .build());
     }
 
     static boolean isValid(UserSentenceMergeResult result, List<Cluster> clusters) {
@@ -354,10 +320,6 @@ public class UserSentenceMergeClient {
             i = end + 1;
         }
         return groups;
-    }
-
-    private static String modelId(ResolvedLlmModel model) {
-        return model == null ? null : model.getId();
     }
 
     private record Window(Cluster view, int localStart, int localEnd) {

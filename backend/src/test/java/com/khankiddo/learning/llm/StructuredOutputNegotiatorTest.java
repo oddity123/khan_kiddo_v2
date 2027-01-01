@@ -145,13 +145,20 @@ class StructuredOutputNegotiatorTest {
         assertThat(negotiator.buildSpec(doubao(), MemoryConsolidationLlmClient.CONTRACT).getResponseFormat().jsonSchema().name())
                 .isEqualTo(StructuredJsonResponseFormat.MEMORY_CONSOLIDATION_SCHEMA_NAME);
 
+        String summaryPrompt = negotiator.composeSystemPrompt(
+                "BASE", deepseek(), StructuredOutputContract.EDUCATIONAL_SUMMARY);
+        assertThat(summaryPrompt).contains("cards").contains("不要输出顶层数组");
+        assertThat(negotiator.buildSpec(doubao(), StructuredOutputContract.EDUCATIONAL_SUMMARY).getResponseFormat().jsonSchema().name())
+                .isEqualTo(StructuredJsonResponseFormat.EDUCATIONAL_SUMMARY_SCHEMA_NAME);
+
         Set<String> suffixes = Set.of(
                 negotiator.buildSpec(doubao(), StructuredOutputContract.GRAMMAR_ANALYSIS).getCacheSuffix(),
                 negotiator.buildSpec(doubao(), StructuredOutputContract.PHRASE_CARD_REVIEW).getCacheSuffix(),
                 negotiator.buildSpec(doubao(), StructuredOutputContract.USER_SENTENCE_MERGE).getCacheSuffix(),
+                negotiator.buildSpec(doubao(), StructuredOutputContract.EDUCATIONAL_SUMMARY).getCacheSuffix(),
                 negotiator.buildSpec(doubao(), MemoryAssessmentLlmClient.CONTRACT).getCacheSuffix(),
                 negotiator.buildSpec(doubao(), MemoryConsolidationLlmClient.CONTRACT).getCacheSuffix());
-        assertThat(suffixes).hasSize(5);
+        assertThat(suffixes).hasSize(6);
     }
 
     private static ResolvedLlmModel qwen() {
