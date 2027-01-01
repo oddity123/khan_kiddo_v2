@@ -63,6 +63,30 @@ public record StructuredOutputContract(
                 false);
     }
 
+    public static StructuredOutputContract forPath(
+            String taskId,
+            String schemaName,
+            String classpathSchemaPath,
+            String rootObjectHint) {
+        return forPath(taskId, schemaName, classpathSchemaPath, rootObjectHint, null, false);
+    }
+
+    public static StructuredOutputContract forPath(
+            String taskId,
+            String schemaName,
+            String classpathSchemaPath,
+            String rootObjectHint,
+            String promptOnlyExtraRules,
+            boolean respectGlobalStrictToggle) {
+        return new StructuredOutputContract(
+                taskId,
+                schemaName,
+                schemaLoader -> schemaLoader.loadByPath(classpathSchemaPath),
+                rootObjectHint,
+                promptOnlyExtraRules,
+                respectGlobalStrictToggle);
+    }
+
     public String loadSchema(SchemaLoader schemaLoader) {
         return schemaExtractor.apply(schemaLoader);
     }

@@ -20,7 +20,7 @@ public class DefaultOpenAiCompatibleAdapter implements LlmProviderAdapter {
 
     @Override
     public String normalizeBaseUrl(String rawBaseUrl) {
-        return LlmEndpointSupport.normalizeDoubaoBaseUrl(rawBaseUrl);
+        return LlmEndpointSupport.requireNormalizedBaseUrl(rawBaseUrl);
     }
 
     @Override

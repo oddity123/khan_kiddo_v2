@@ -1,8 +1,6 @@
 package com.khankiddo.learning.llm;
 
-import com.khankiddo.learning.config.AiLlmProperties;
 import com.khankiddo.learning.config.LlmModelProperties;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -19,17 +17,10 @@ public class DoubaoProviderAdapter implements LlmProviderAdapter {
 
     private static final String PROVIDER = "doubao";
     private static final String VOLCES_HOST = "volces.com";
-
-    private final AiLlmProperties aiLlmProperties;
-
-    @Autowired
-    public DoubaoProviderAdapter(AiLlmProperties aiLlmProperties) {
-        this.aiLlmProperties = aiLlmProperties;
-    }
-
-    public DoubaoProviderAdapter() {
-        this(new AiLlmProperties());
-    }
+    private static final Map<String, Object> THINKING_DISABLED_PARAMETERS =
+            Map.of("thinking", Map.of("type", "disabled"));
+    private static final Map<String, Object> THINKING_ENABLED_PARAMETERS =
+            Map.of("thinking", Map.of("type", "enabled"));
 
     @Override
     public boolean supports(ResolvedLlmModel model) {
@@ -63,8 +54,8 @@ public class DoubaoProviderAdapter implements LlmProviderAdapter {
     public Map<String, Object> customParameters(ResolvedLlmModel model) {
         LlmThinkingMode mode = resolveThinkingMode(model);
         return switch (mode) {
-            case DEFAULT, DISABLED -> aiLlmProperties.thinkingCustomParameters();
-            case ENABLED -> Map.of("thinking", Map.of("type", "enabled"));
+            case DEFAULT, DISABLED -> THINKING_DISABLED_PARAMETERS;
+            case ENABLED -> THINKING_ENABLED_PARAMETERS;
         };
     }
 

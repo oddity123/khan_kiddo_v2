@@ -90,10 +90,12 @@ class LlmModelCatalogTest {
 
     @Test
     void resolveForTask_usesConfiguredTaskModel() {
-        properties.setTaskModels(Map.of(LlmTaskRoles.SEPARATION, "fast-model"));
+        properties.setTaskModels(Map.of(
+                LlmTaskRoles.SEPARATION, "fast-model",
+                LlmTaskRoles.GROWTH_CARD_MINT, "fast-model"));
 
-        ResolvedLlmModel model = catalog.resolveForTask(LlmTaskRoles.SEPARATION);
-        assertEquals("fast-model", model.getId());
+        assertEquals("fast-model", catalog.resolveForTask(LlmTaskRoles.SEPARATION).getId());
+        assertEquals("fast-model", catalog.resolveForTask(LlmTaskRoles.GROWTH_CARD_MINT).getId());
     }
 
     @Test

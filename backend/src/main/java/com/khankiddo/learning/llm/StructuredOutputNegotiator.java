@@ -1,6 +1,5 @@
 package com.khankiddo.learning.llm;
 
-import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.config.LlmModelProperties;
 import com.khankiddo.learning.util.SchemaLoader;
 import dev.langchain4j.model.chat.request.ResponseFormat;
@@ -17,28 +16,28 @@ import org.springframework.util.StringUtils;
 @Component
 public class StructuredOutputNegotiator {
 
-    private final ConversationAnalysisProperties conversationAnalysisProperties;
+    private final LlmModelProperties llmModelProperties;
     private final SchemaLoader schemaLoader;
     private final LlmProviderAdapterRegistry providerAdapterRegistry;
 
     @Autowired
     public StructuredOutputNegotiator(
-            ConversationAnalysisProperties conversationAnalysisProperties,
+            LlmModelProperties llmModelProperties,
             SchemaLoader schemaLoader,
             LlmProviderAdapterRegistry providerAdapterRegistry) {
-        this.conversationAnalysisProperties = conversationAnalysisProperties;
+        this.llmModelProperties = llmModelProperties;
         this.schemaLoader = schemaLoader;
         this.providerAdapterRegistry = providerAdapterRegistry;
     }
 
     public StructuredOutputNegotiator(
-            ConversationAnalysisProperties conversationAnalysisProperties,
+            LlmModelProperties llmModelProperties,
             SchemaLoader schemaLoader) {
-        this(conversationAnalysisProperties, schemaLoader, LlmProviderAdapterRegistry.defaultRegistry());
+        this(llmModelProperties, schemaLoader, LlmProviderAdapterRegistry.defaultRegistry());
     }
 
     public StructuredOutputNegotiator(SchemaLoader schemaLoader) {
-        this(new ConversationAnalysisProperties(), schemaLoader, LlmProviderAdapterRegistry.defaultRegistry());
+        this(new LlmModelProperties(), schemaLoader, LlmProviderAdapterRegistry.defaultRegistry());
     }
 
     public StructuredOutputMode resolveMode(ResolvedLlmModel model, StructuredOutputContract contract) {
@@ -56,7 +55,7 @@ public class StructuredOutputNegotiator {
 
         if (baseMode == StructuredOutputMode.JSON_SCHEMA_STRICT
                 && contract.respectGlobalStrictToggle()
-                && !conversationAnalysisProperties.isStrictJsonSchema()) {
+                && !llmModelProperties.isStrictJsonSchema()) {
             return StructuredOutputMode.NONE;
         }
         return baseMode;

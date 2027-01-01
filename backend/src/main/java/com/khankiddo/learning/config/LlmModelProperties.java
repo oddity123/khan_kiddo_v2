@@ -29,10 +29,40 @@ public class LlmModelProperties {
     private String defaultModelId = "doubao-seed";
 
     /**
-     * 可选：按后台/系统任务角色绑定模型 ID（如 separation、memory-consolidation、memory-assessment）。
+     * 可选：按后台/系统任务角色绑定模型 ID（如 separation、memory-consolidation、memory-assessment、growth-card-mint）。
      * 未配置的角色回落 {@link #defaultModelId}。
      */
     private Map<String, String> taskModels = new LinkedHashMap<>();
+
+    /**
+     * 非流式单次请求默认超时；单条模型配置 {@link ModelConfig#timeout} 可覆盖。
+     */
+    private Duration chatTimeout = Duration.ofSeconds(60);
+
+    /**
+     * HTTP 连接超时。
+     */
+    private Duration connectTimeout = Duration.ofSeconds(30);
+
+    /**
+     * LangChain4j 客户端层重试次数（默认 1，避免与业务重试叠乘）。
+     */
+    private int maxRetries = 1;
+
+    /**
+     * 是否打印 LLM 请求日志。
+     */
+    private boolean logRequests = true;
+
+    /**
+     * 是否打印 LLM 响应日志。
+     */
+    private boolean logResponses = true;
+
+    /**
+     * 全局结构化输出严格 JSON Schema 开关（对声明 {@code respectGlobalStrictToggle=true} 的契约生效）。
+     */
+    private boolean strictJsonSchema = true;
 
     /**
      * 可供用户选择的模型白名单；仅 {@link ModelConfig#enabled} 为 true 且能解析到 API Key 的条目会出现在列表接口中。
@@ -93,7 +123,7 @@ public class LlmModelProperties {
         private Integer maxTokens = 10240;
 
         /**
-         * 单次非流式请求超时；未配置时使用 {@code app.conversation-analysis.chat-timeout}。
+         * 单次非流式请求超时；未配置时使用 {@code app.llm.chat-timeout}。
          */
         private Duration timeout;
 

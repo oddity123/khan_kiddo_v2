@@ -16,6 +16,7 @@ import java.util.Spliterators;
 import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SchemaLoaderTest {
 
@@ -86,6 +87,26 @@ class SchemaLoaderTest {
                 assertThat(enumValues).doesNotContain(family.otherPointId());
             }
         });
+    }
+
+    @Test
+    void loadByPath_cachesAndLoadsGrowthCardMintSchema() throws Exception {
+        SchemaLoader loader = new SchemaLoader();
+        String first = loader.loadByPath("schemas/growth-card-mint-schema.json");
+        String second = loader.loadByPath("  schemas/growth-card-mint-schema.json  ");
+
+        assertThat(second).isSameAs(first);
+        JsonNode root = new ObjectMapper().readTree(first);
+        assertThat(root.path("type").asText()).isEqualTo("object");
+        assertThat(root.path("properties").has("front")).isTrue();
+        assertThat(root.path("properties").has("back")).isTrue();
+        assertThat(toStringList(root.path("required"))).containsExactlyInAnyOrder("front", "back");
+        assertThat(root.path("additionalProperties").asBoolean()).isFalse();
+
+        assertThatThrownBy(() -> loader.loadByPath("  "))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> loader.loadByPath("schemas/does-not-exist.json"))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     private static JsonNode errorItemNode(SchemaLoader loader) throws Exception {

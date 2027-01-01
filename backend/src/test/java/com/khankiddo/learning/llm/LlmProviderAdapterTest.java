@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.net.SocketTimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LlmProviderAdapterTest {
 
@@ -94,6 +95,12 @@ class LlmProviderAdapterTest {
         assertThat(fallback.customParameters(unknown)).isEmpty();
         assertThat(defaultAdapter.defaultStructuredOutputMode(unknown, StructuredOutputContract.GRAMMAR_ANALYSIS))
                 .isEqualTo(StructuredOutputMode.JSON_SCHEMA_STRICT);
+        assertThat(defaultAdapter.normalizeBaseUrl("  https://api.openai.com/v1/  "))
+                .isEqualTo("https://api.openai.com/v1");
+        assertThatThrownBy(() -> defaultAdapter.normalizeBaseUrl(null))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> defaultAdapter.normalizeBaseUrl("   "))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

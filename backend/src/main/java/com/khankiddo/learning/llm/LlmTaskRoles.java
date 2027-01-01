@@ -9,6 +9,7 @@ public final class LlmTaskRoles {
     public static final String SEPARATION = "separation";
     public static final String MEMORY_CONSOLIDATION = "memory-consolidation";
     public static final String MEMORY_ASSESSMENT = "memory-assessment";
+    public static final String GROWTH_CARD_MINT = "growth-card-mint";
 
     private LlmTaskRoles() {
     }

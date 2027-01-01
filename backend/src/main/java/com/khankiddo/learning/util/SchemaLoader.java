@@ -4,11 +4,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StreamUtils;
+import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
- * 加载 classpath 下的 JSON Schema（对话分析 / 对话分离），供 LangChain4j response_format 使用。
+ * 加载并缓存 classpath 下的 JSON Schema，供 LangChain4j response_format 使用。
  */
 @Slf4j
 @Component
@@ -24,61 +27,42 @@ public class SchemaLoader {
     private static final String USER_SENTENCE_MERGE_SCHEMA_PATH = "schemas/user-sentence-merge-schema.json";
     private static final String EDUCATIONAL_SUMMARY_SCHEMA_PATH = "schemas/educational-summary-schema.json";
 
-    private volatile String conversationAnalysisSchema;
-    private volatile String conversationSeparationSchema;
-    private volatile String phraseCardReviewSchema;
-    private volatile String memoryAssessmentSchema;
-    private volatile String memoryConsolidationSchema;
-    private volatile String userSentenceMergeSchema;
-    private volatile String educationalSummarySchema;
+    private final ConcurrentMap<String, String> cache = new ConcurrentHashMap<>();
+
+    public String loadByPath(String classpathPath) {
+        if (!StringUtils.hasText(classpathPath)) {
+            throw new IllegalArgumentException("JSON Schema 路径不能为空");
+        }
+        String normalizedPath = classpathPath.trim();
+        return cache.computeIfAbsent(normalizedPath, SchemaLoader::load);
+    }
 
     public String getConversationAnalysisSchema() {
-        if (conversationAnalysisSchema == null) {
-            conversationAnalysisSchema = load(CONVERSATION_ANALYSIS_SCHEMA_PATH);
-        }
-        return conversationAnalysisSchema;
+        return loadByPath(CONVERSATION_ANALYSIS_SCHEMA_PATH);
     }
 
     public String getConversationSeparationSchema() {
-        if (conversationSeparationSchema == null) {
-            conversationSeparationSchema = load(CONVERSATION_SEPARATION_SCHEMA_PATH);
-        }
-        return conversationSeparationSchema;
+        return loadByPath(CONVERSATION_SEPARATION_SCHEMA_PATH);
     }
 
     public String getPhraseCardReviewSchema() {
-        if (phraseCardReviewSchema == null) {
-            phraseCardReviewSchema = load(PHRASE_CARD_REVIEW_SCHEMA_PATH);
-        }
-        return phraseCardReviewSchema;
+        return loadByPath(PHRASE_CARD_REVIEW_SCHEMA_PATH);
     }
 
     public String getMemoryAssessmentSchema() {
-        if (memoryAssessmentSchema == null) {
-            memoryAssessmentSchema = load(MEMORY_ASSESSMENT_SCHEMA_PATH);
-        }
-        return memoryAssessmentSchema;
+        return loadByPath(MEMORY_ASSESSMENT_SCHEMA_PATH);
     }
 
     public String getMemoryConsolidationSchema() {
-        if (memoryConsolidationSchema == null) {
-            memoryConsolidationSchema = load(MEMORY_CONSOLIDATION_SCHEMA_PATH);
-        }
-        return memoryConsolidationSchema;
+        return loadByPath(MEMORY_CONSOLIDATION_SCHEMA_PATH);
     }
 
     public String getUserSentenceMergeSchema() {
-        if (userSentenceMergeSchema == null) {
-            userSentenceMergeSchema = load(USER_SENTENCE_MERGE_SCHEMA_PATH);
-        }
-        return userSentenceMergeSchema;
+        return loadByPath(USER_SENTENCE_MERGE_SCHEMA_PATH);
     }
 
     public String getEducationalSummarySchema() {
-        if (educationalSummarySchema == null) {
-            educationalSummarySchema = load(EDUCATIONAL_SUMMARY_SCHEMA_PATH);
-        }
-        return educationalSummarySchema;
+        return loadByPath(EDUCATIONAL_SUMMARY_SCHEMA_PATH);
     }
 
     private static String load(String path) {

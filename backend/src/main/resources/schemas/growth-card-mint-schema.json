@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "front": {
+      "type": "string",
+      "description": "正面：简短提示或问题；材料不足时可为空字符串"
+    },
+    "back": {
+      "type": "string",
+      "description": "背面：答案或地道目标说法（可附一行必要对照）；材料不足时可为空字符串"
+    }
+  },
+  "required": [
+    "front",
+    "back"
+  ],
+  "additionalProperties": false
+}

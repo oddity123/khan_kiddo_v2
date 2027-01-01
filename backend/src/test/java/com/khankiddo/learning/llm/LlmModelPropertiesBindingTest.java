@@ -11,6 +11,7 @@ import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -33,6 +34,13 @@ class LlmModelPropertiesBindingTest {
 
         LlmModelProperties properties = binder.bind("app.llm", LlmModelProperties.class)
                 .orElseThrow(() -> new AssertionError("app.llm missing from application.yml"));
+        assertThat(properties.getChatTimeout()).isEqualTo(Duration.ofSeconds(60));
+        assertThat(properties.getConnectTimeout()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(properties.getMaxRetries()).isEqualTo(1);
+        assertThat(properties.isLogRequests()).isTrue();
+        assertThat(properties.isLogResponses()).isTrue();
+        assertThat(properties.isStrictJsonSchema()).isTrue();
+
         Map<String, LlmModelProperties.ModelConfig> byId = properties.getModels().stream()
                 .collect(Collectors.toMap(LlmModelProperties.ModelConfig::getId, Function.identity()));
 

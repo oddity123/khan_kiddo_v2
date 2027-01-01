@@ -1,6 +1,8 @@
 package com.khankiddo.learning.conversation;
 
 import com.khankiddo.learning.exception.BadRequestException;
+import com.khankiddo.learning.llm.LlmErrorCategory;
+import com.khankiddo.learning.llm.LlmErrorClassifier;
 import org.springframework.dao.DataAccessException;
 import org.springframework.util.StringUtils;
 
@@ -11,6 +13,10 @@ public final class ConversationAnalysisErrorMessages {
 
     public static final String ANALYZE_FAILED = "分析失败，请稍后重试";
     public static final String PERSIST_FAILED = "保存分析结果失败，请重试";
+    public static final String LLM_RATE_LIMITED = "当前分析请求较多，模型服务限流中，请稍后重试";
+    public static final String LLM_TIMEOUT = "AI 分析超时，请缩短对话内容或稍后重试";
+    public static final String LLM_AUTH_FAILED = "模型服务认证配置异常，请联系管理员处理";
+    public static final String LLM_OUTPUT_TRUNCATED = "对话内容较长导致模型输出被截断，请适当缩短后重试";
 
     private ConversationAnalysisErrorMessages() {
     }
@@ -22,7 +28,14 @@ public final class ConversationAnalysisErrorMessages {
         if (error instanceof BadRequestException && isSafeUserMessage(error.getMessage())) {
             return error.getMessage().trim();
         }
-        return ANALYZE_FAILED;
+        LlmErrorCategory category = LlmErrorClassifier.classify(error);
+        return switch (category) {
+            case RATE_LIMITED -> LLM_RATE_LIMITED;
+            case TIMEOUT -> LLM_TIMEOUT;
+            case AUTH_OR_FORBIDDEN -> LLM_AUTH_FAILED;
+            case OUTPUT_TRUNCATED -> LLM_OUTPUT_TRUNCATED;
+            default -> ANALYZE_FAILED;
+        };
     }
 
     /**

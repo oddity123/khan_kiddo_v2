@@ -1,13 +1,10 @@
 package com.khankiddo.learning.llm;
 
-import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.config.LlmModelProperties;
 import dev.langchain4j.http.client.HttpClientBuilder;
 import dev.langchain4j.http.client.spring.restclient.SpringRestClientBuilder;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
@@ -18,32 +15,23 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class LlmChatModelFactory {
 
+    private static final Duration FALLBACK_CHAT_TIMEOUT = Duration.ofSeconds(60);
+    private static final Duration FALLBACK_CONNECT_TIMEOUT = Duration.ofSeconds(30);
+
+    private final LlmModelProperties llmModelProperties;
     private final LlmModelCatalog modelCatalog;
     private final LlmProviderAdapterRegistry providerAdapterRegistry;
     private final StructuredOutputNegotiator structuredOutputNegotiator;
-    private final HttpClientBuilder httpClientBuilder;
-    private final Duration defaultChatTimeout;
-    private final Integer defaultMaxRetries;
-    private final boolean defaultLogRequests;
-    private final boolean defaultLogResponses;
 
     public LlmChatModelFactory(
+            LlmModelProperties llmModelProperties,
             LlmModelCatalog modelCatalog,
             LlmProviderAdapterRegistry providerAdapterRegistry,
-            ConversationAnalysisProperties conversationAnalysisProperties,
-            StructuredOutputNegotiator structuredOutputNegotiator,
-            @Qualifier("openAiChatModelHttpClientBuilder") HttpClientBuilder httpClientBuilder,
-            @Value("${langchain4j.open-ai.chat-model.max-retries:1}") Integer defaultMaxRetries,
-            @Value("${langchain4j.open-ai.chat-model.log-requests:true}") boolean defaultLogRequests,
-            @Value("${langchain4j.open-ai.chat-model.log-responses:true}") boolean defaultLogResponses) {
+            StructuredOutputNegotiator structuredOutputNegotiator) {
+        this.llmModelProperties = llmModelProperties;
         this.modelCatalog = modelCatalog;
         this.providerAdapterRegistry = providerAdapterRegistry;
         this.structuredOutputNegotiator = structuredOutputNegotiator;
-        this.httpClientBuilder = httpClientBuilder;
-        this.defaultChatTimeout = conversationAnalysisProperties.getChatTimeout();
-        this.defaultMaxRetries = defaultMaxRetries;
-        this.defaultLogRequests = defaultLogRequests;
-        this.defaultLogResponses = defaultLogResponses;
     }
 
     private final Map<String, ChatModel> chatCache = new ConcurrentHashMap<>();
@@ -67,11 +55,15 @@ public class LlmChatModelFactory {
     private String cacheKey(ResolvedLlmModel model, LlmProviderAdapter adapter) {
         LlmModelProperties.ModelConfig c = model.getConfig();
         Map<String, Object> customParameters = adapter.customParameters(model);
+        Duration timeout = resolveChatTimeout(c);
+        int maxRetries = resolveMaxRetries();
         return model.getId() + "|"
                 + c.getModelName() + "|"
                 + adapter.normalizeBaseUrl(c.getBaseUrl()) + "|"
                 + c.getTemperature() + "|"
                 + c.getMaxTokens() + "|"
+                + timeout + "|"
+                + maxRetries + "|"
                 + (CollectionUtils.isEmpty(customParameters) ? "" : customParameters.toString());
     }
 
@@ -81,7 +73,7 @@ public class LlmChatModelFactory {
             StructuredModelSpec spec) {
         LlmModelProperties.ModelConfig config = model.getConfig();
         Duration timeout = resolveChatTimeout(config);
-        HttpClientBuilder clientBuilder = copyHttpClientBuilder(timeout);
+        HttpClientBuilder clientBuilder = createHttpClientBuilder(timeout);
         OpenAiChatModel.OpenAiChatModelBuilder builder = OpenAiChatModel.builder()
                 .httpClientBuilder(clientBuilder)
                 .baseUrl(adapter.normalizeBaseUrl(config.getBaseUrl()))
@@ -89,9 +81,9 @@ public class LlmChatModelFactory {
                 .modelName(config.getModelName())
                 .temperature(config.getTemperature())
                 .timeout(timeout)
-                .maxRetries(defaultMaxRetries)
-                .logRequests(defaultLogRequests)
-                .logResponses(defaultLogResponses);
+                .maxRetries(resolveMaxRetries())
+                .logRequests(llmModelProperties.isLogRequests())
+                .logResponses(llmModelProperties.isLogResponses());
         Map<String, Object> customParameters = adapter.customParameters(model);
         if (!CollectionUtils.isEmpty(customParameters)) {
             builder.customParameters(customParameters);
@@ -123,18 +115,24 @@ public class LlmChatModelFactory {
         if (config.getTimeout() != null) {
             return config.getTimeout();
         }
-        return defaultChatTimeout;
+        return llmModelProperties.getChatTimeout() != null
+                ? llmModelProperties.getChatTimeout()
+                : FALLBACK_CHAT_TIMEOUT;
     }
 
-    private HttpClientBuilder copyHttpClientBuilder(Duration timeout) {
-        if (httpClientBuilder instanceof SpringRestClientBuilder springBuilder) {
-            Duration connectTimeout = springBuilder.connectTimeout();
-            return new SpringRestClientBuilder()
-                    .connectTimeout(connectTimeout != null ? connectTimeout : Duration.ofSeconds(30))
-                    .readTimeout(timeout);
-        }
+    private Duration resolveConnectTimeout() {
+        return llmModelProperties.getConnectTimeout() != null
+                ? llmModelProperties.getConnectTimeout()
+                : FALLBACK_CONNECT_TIMEOUT;
+    }
+
+    private int resolveMaxRetries() {
+        return Math.max(0, llmModelProperties.getMaxRetries());
+    }
+
+    private HttpClientBuilder createHttpClientBuilder(Duration timeout) {
         return new SpringRestClientBuilder()
-                .connectTimeout(Duration.ofSeconds(30))
+                .connectTimeout(resolveConnectTimeout())
                 .readTimeout(timeout);
     }
 }

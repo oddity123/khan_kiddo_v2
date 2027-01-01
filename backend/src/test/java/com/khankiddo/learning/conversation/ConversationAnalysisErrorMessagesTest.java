@@ -1,8 +1,16 @@
 package com.khankiddo.learning.conversation;
 
 import com.khankiddo.learning.exception.BadRequestException;
+import com.khankiddo.learning.llm.StructuredLlmOutputException;
+import dev.langchain4j.exception.AuthenticationException;
+import dev.langchain4j.exception.HttpException;
+import dev.langchain4j.exception.InternalServerException;
+import dev.langchain4j.exception.RateLimitException;
+import dev.langchain4j.model.output.FinishReason;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+
+import java.net.SocketTimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,6 +59,33 @@ class ConversationAnalysisErrorMessagesTest {
     }
 
     @Test
+    void mapsClassifiedLlmErrorsToUserSafeMessages() {
+        assertThat(ConversationAnalysisErrorMessages.toUserMessage(new RateLimitException("429")))
+                .isEqualTo(ConversationAnalysisErrorMessages.LLM_RATE_LIMITED);
+        assertThat(ConversationAnalysisErrorMessages.toUserMessage(new HttpException(429, "rate limit")))
+                .isEqualTo(ConversationAnalysisErrorMessages.LLM_RATE_LIMITED);
+
+        assertThat(ConversationAnalysisErrorMessages.toUserMessage(
+                new RuntimeException(new SocketTimeoutException("Read timed out"))))
+                .isEqualTo(ConversationAnalysisErrorMessages.LLM_TIMEOUT);
+
+        assertThat(ConversationAnalysisErrorMessages.toUserMessage(new AuthenticationException("invalid api key")))
+                .isEqualTo(ConversationAnalysisErrorMessages.LLM_AUTH_FAILED);
+        assertThat(ConversationAnalysisErrorMessages.toUserMessage(new HttpException(403, "forbidden")))
+                .isEqualTo(ConversationAnalysisErrorMessages.LLM_AUTH_FAILED);
+
+        assertThat(ConversationAnalysisErrorMessages.toUserMessage(
+                StructuredLlmOutputException.truncated(FinishReason.LENGTH, 4096)))
+                .isEqualTo(ConversationAnalysisErrorMessages.LLM_OUTPUT_TRUNCATED);
+
+        assertThat(ConversationAnalysisErrorMessages.toUserMessage(new InternalServerException("502")))
+                .isEqualTo(ConversationAnalysisErrorMessages.ANALYZE_FAILED);
+        assertThat(ConversationAnalysisErrorMessages.toUserMessage(
+                StructuredLlmOutputException.invalidJson(FinishReason.STOP, 20, null)))
+                .isEqualTo(ConversationAnalysisErrorMessages.ANALYZE_FAILED);
+    }
+
+    @Test
     void sanitizeStoredMessage_rejectsSqlPayload() {
         String stored = ConversationAnalysisErrorMessages.sanitizeStoredMessage(
                 "### Error updating database. Cause: Data too long for column 'error_point'");
@@ -60,8 +95,20 @@ class ConversationAnalysisErrorMessagesTest {
     }
 
     @Test
-    void sanitizeStoredMessage_keepsMappedPersistMessage() {
+    void sanitizeStoredMessage_keepsMappedPersistAndLlmMessages() {
         assertThat(ConversationAnalysisErrorMessages.sanitizeStoredMessage("保存分析结果失败，请重试"))
                 .isEqualTo("保存分析结果失败，请重试");
+        assertThat(ConversationAnalysisErrorMessages.sanitizeStoredMessage(
+                ConversationAnalysisErrorMessages.LLM_RATE_LIMITED))
+                .isEqualTo(ConversationAnalysisErrorMessages.LLM_RATE_LIMITED);
+        assertThat(ConversationAnalysisErrorMessages.sanitizeStoredMessage(
+                ConversationAnalysisErrorMessages.LLM_TIMEOUT))
+                .isEqualTo(ConversationAnalysisErrorMessages.LLM_TIMEOUT);
+        assertThat(ConversationAnalysisErrorMessages.sanitizeStoredMessage(
+                ConversationAnalysisErrorMessages.LLM_AUTH_FAILED))
+                .isEqualTo(ConversationAnalysisErrorMessages.LLM_AUTH_FAILED);
+        assertThat(ConversationAnalysisErrorMessages.sanitizeStoredMessage(
+                ConversationAnalysisErrorMessages.LLM_OUTPUT_TRUNCATED))
+                .isEqualTo(ConversationAnalysisErrorMessages.LLM_OUTPUT_TRUNCATED);
     }
 }

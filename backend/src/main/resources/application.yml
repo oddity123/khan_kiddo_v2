@@ -21,15 +21,23 @@ app:
     icp-url: ${APP_ICP_URL:https://beian.miit.gov.cn/}
     psb-number: ${APP_PSB_NUMBER:鄂公网安备42010202002911号}
     psb-url: ${APP_PSB_URL:https://beian.mps.gov.cn/#/query/webSearch?code=42010202002911}
-  # 对话分析 Stage2/Stage3 用户可选模型（密钥与端点见 .env：DOUBAO_* / QWEN_*）
+  # 对话分析 Stage2/Stage3 及系统后台任务模型目录（密钥与端点见 .env：DOUBAO_* / QWEN_*）
   llm:
     # 前端未选 modelId 时的默认条目 id
     default-model-id: doubao-seed
+    # 非流式默认超时 / 连接超时 / 客户端重试 / 请求响应日志 / 全局严格 JSON Schema 开关
+    chat-timeout: ${AI_CHAT_TIMEOUT:60s}
+    connect-timeout: ${AI_CONNECT_TIMEOUT:30s}
+    max-retries: ${AI_MAX_RETRIES:1}
+    log-requests: ${AI_LOG_REQUESTS:true}
+    log-responses: ${AI_LOG_RESPONSES:true}
+    strict-json-schema: ${AI_STRICT_JSON_SCHEMA:true}
     # 可选：按后台/系统任务角色绑定模型 id（未配置时回落 default-model-id）
     # task-models:
     #   separation: doubao-seed
     #   memory-consolidation: doubao-seed
     #   memory-assessment: doubao-seed
+    #   growth-card-mint: doubao-seed
     models:
       # 豆包（敏感项仅通过环境变量注入，勿写入仓库）
       - id: doubao-seed

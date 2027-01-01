@@ -1,7 +1,7 @@
 package com.khankiddo.learning.llm;
 
-import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.config.LlmModelProperties;
+import com.khankiddo.learning.growth.StructuredGrowthCardMintAssistant;
 import com.khankiddo.learning.memory.assessment.MemoryAssessmentLlmClient;
 import com.khankiddo.learning.memory.consolidation.MemoryConsolidationLlmClient;
 import com.khankiddo.learning.util.SchemaLoader;
@@ -15,12 +15,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class StructuredOutputNegotiatorTest {
 
-    private ConversationAnalysisProperties properties;
+    private LlmModelProperties properties;
     private StructuredOutputNegotiator negotiator;
 
     @BeforeEach
     void setUp() {
-        properties = new ConversationAnalysisProperties();
+        properties = new LlmModelProperties();
         negotiator = new StructuredOutputNegotiator(properties, new SchemaLoader());
     }
 
@@ -157,6 +157,13 @@ class StructuredOutputNegotiatorTest {
         assertThat(negotiator.buildSpec(doubao(), StructuredOutputContract.CONVERSATION_SEPARATION).getResponseFormat().jsonSchema().name())
                 .isEqualTo(StructuredJsonResponseFormat.SEPARATION_SCHEMA_NAME);
 
+        String growthMintPrompt = negotiator.composeSystemPrompt(
+                "BASE", deepseek(), StructuredGrowthCardMintAssistant.CONTRACT);
+        assertThat(growthMintPrompt).contains("front").contains("back").contains("不要输出顶层数组");
+        assertThat(negotiator.buildSpec(doubao(), StructuredGrowthCardMintAssistant.CONTRACT)
+                .getResponseFormat().jsonSchema().name())
+                .isEqualTo(StructuredGrowthCardMintAssistant.SCHEMA_NAME);
+
         Set<String> suffixes = Set.of(
                 negotiator.buildSpec(doubao(), StructuredOutputContract.CONVERSATION_SEPARATION).getCacheSuffix(),
                 negotiator.buildSpec(doubao(), StructuredOutputContract.GRAMMAR_ANALYSIS).getCacheSuffix(),
@@ -164,8 +171,9 @@ class StructuredOutputNegotiatorTest {
                 negotiator.buildSpec(doubao(), StructuredOutputContract.USER_SENTENCE_MERGE).getCacheSuffix(),
                 negotiator.buildSpec(doubao(), StructuredOutputContract.EDUCATIONAL_SUMMARY).getCacheSuffix(),
                 negotiator.buildSpec(doubao(), MemoryAssessmentLlmClient.CONTRACT).getCacheSuffix(),
-                negotiator.buildSpec(doubao(), MemoryConsolidationLlmClient.CONTRACT).getCacheSuffix());
-        assertThat(suffixes).hasSize(7);
+                negotiator.buildSpec(doubao(), MemoryConsolidationLlmClient.CONTRACT).getCacheSuffix(),
+                negotiator.buildSpec(doubao(), StructuredGrowthCardMintAssistant.CONTRACT).getCacheSuffix());
+        assertThat(suffixes).hasSize(8);
     }
 
     @Test
