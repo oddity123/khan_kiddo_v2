@@ -12,6 +12,7 @@ import com.khankiddo.learning.model.UserRole;
 import com.khankiddo.learning.security.JwtService;
 import com.khankiddo.learning.util.TextSupport;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class McpOAuthService {
@@ -243,6 +245,8 @@ public class McpOAuthService {
                 .filter(StringUtils::hasText)
                 .anyMatch(prefix -> trimmed.startsWith(prefix.trim()));
         if (!allowed) {
+            log.warn("Rejected MCP OAuth redirect_uri: scheme={}, host={}, path={}",
+                    uri.getScheme(), uri.getHost(), uri.getPath());
             throw new BadRequestException("不支持的 redirect_uri");
         }
         return trimmed;

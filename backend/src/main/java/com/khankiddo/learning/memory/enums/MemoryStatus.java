@@ -10,7 +10,8 @@ public enum MemoryStatus {
     ACTIVE,
     PRACTICING,
     MASTERED,
-    ARCHIVED;
+    ARCHIVED,
+    SUPERSEDED;
 
     public static MemoryStatus fromString(String raw) {
         if (!StringUtils.hasText(raw)) {

@@ -14,12 +14,12 @@ import com.khankiddo.learning.growth.GrowthCardStore;
 import com.khankiddo.learning.knowledge.HabitCardScorer;
 import com.khankiddo.learning.mapper.ConversationAnalysisItemMapper;
 import com.khankiddo.learning.mapper.ConversationAnalysisMapper;
-import com.khankiddo.learning.memory.domain.MemoryEvidence;
+import com.khankiddo.learning.memory.domain.MemoryEvent;
 import com.khankiddo.learning.memory.domain.PracticeSession;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.memory.enums.PracticeType;
 import com.khankiddo.learning.memory.mapper.WeaknessMemoryMapper;
-import com.khankiddo.learning.memory.service.MemoryEvidenceService;
+import com.khankiddo.learning.memory.service.MemoryEventService;
 import com.khankiddo.learning.memory.service.MemoryPracticeService;
 import com.khankiddo.learning.memory.service.MemoryPriorityService;
 import com.khankiddo.learning.memory.service.MemoryService;
@@ -40,12 +40,7 @@ import org.springframework.util.StringUtils;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 /**
  * 今日练习推荐与练习会话发起编排。
@@ -70,7 +65,7 @@ public class DailyPracticeService {
     private final PracticePromptService practicePromptService;
     private final MemoryService memoryService;
     private final MemoryPriorityService priorityService;
-    private final MemoryEvidenceService evidenceService;
+    private final MemoryEventService eventService;
     private final MemoryPracticeService practiceService;
     private final Clock clock;
 
@@ -191,10 +186,19 @@ public class DailyPracticeService {
         Set<String> usedNormalizedOriginals = new HashSet<>();
         int poolSize = memories.size();
         for (WeaknessMemory memory : memories) {
-            Optional<MemoryEvidence> evidenceOpt =
-                    evidenceService.findDistinctHitOrEvidence(memory.getId(), usedNormalizedOriginals);
-            String original = evidenceOpt.map(MemoryEvidence::getOriginalText).orElse(null);
-            String rewrite = evidenceOpt.map(MemoryEvidence::getCorrectedText).orElse(null);
+            String original = memory.getCanonicalBad();
+            String rewrite = memory.getCanonicalGood();
+            if (StringUtils.hasText(original)
+                    && usedNormalizedOriginals.contains(original.trim().toLowerCase(Locale.ROOT))) {
+                original = null;
+                rewrite = null;
+            }
+            if (!StringUtils.hasText(original)) {
+                Optional<MemoryEvent> eventOpt =
+                        eventService.findDistinctHitOrEvent(memory.getId(), usedNormalizedOriginals);
+                original = eventOpt.map(MemoryEvent::getOriginalText).orElse(memory.getCanonicalBad());
+                rewrite = eventOpt.map(MemoryEvent::getCorrectedText).orElse(memory.getCanonicalGood());
+            }
             if (!StringUtils.hasText(original) && StringUtils.hasText(memory.getPointId())) {
                 List<ConversationAnalysisItem> rows = itemMapper.findErrorExamplesByUserId(
                         userId, List.of(memory.getPointId().trim()), null, 5, null);

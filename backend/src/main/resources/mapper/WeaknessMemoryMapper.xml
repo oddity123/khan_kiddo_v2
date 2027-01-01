@@ -6,10 +6,14 @@
         <id column="id" property="id"/>
         <result column="user_id" property="userId"/>
         <result column="title" property="title"/>
+        <result column="trigger_cue" property="triggerCue"/>
+        <result column="canonical_bad" property="canonicalBad"/>
+        <result column="canonical_good" property="canonicalGood"/>
         <result column="memory_type" property="memoryType"/>
         <result column="family_id" property="familyId"/>
         <result column="point_id" property="pointId"/>
         <result column="status" property="status"/>
+        <result column="superseded_by" property="supersededBy"/>
         <result column="hit_count" property="hitCount"/>
         <result column="recent_hit_count" property="recentHitCount"/>
         <result column="practiced_count" property="practicedCount"/>
@@ -25,7 +29,8 @@
     </resultMap>
 
     <sql id="Columns">
-        id, user_id, title, memory_type, family_id, point_id, status,
+        id, user_id, title, trigger_cue, canonical_bad, canonical_good,
+        memory_type, family_id, point_id, status, superseded_by,
         hit_count, recent_hit_count, practiced_count, correct_count,
         mastery_level, consecutive_correct, first_seen_at, last_seen_at,
         last_practiced_at, next_review_at, created_at, updated_at
@@ -33,12 +38,13 @@
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO weakness_memory
-            (user_id, title, memory_type, family_id, point_id, status,
+        (user_id, title, trigger_cue, canonical_bad, canonical_good,
+         memory_type, family_id, point_id, status, superseded_by,
              hit_count, recent_hit_count, practiced_count, correct_count,
              mastery_level, consecutive_correct, first_seen_at, last_seen_at,
              last_practiced_at, next_review_at)
-        VALUES
-            (#{userId}, #{title}, #{memoryType}, #{familyId}, #{pointId}, #{status},
+        VALUES (#{userId}, #{title}, #{triggerCue}, #{canonicalBad}, #{canonicalGood},
+                #{memoryType}, #{familyId}, #{pointId}, #{status}, #{supersededBy},
              #{hitCount}, #{recentHitCount}, #{practicedCount}, #{correctCount},
              #{masteryLevel}, #{consecutiveCorrect}, #{firstSeenAt}, #{lastSeenAt},
              #{lastPracticedAt}, #{nextReviewAt})
@@ -50,10 +56,14 @@
         WHERE id = #{id} AND user_id = #{userId}
     </select>
 
-    <select id="findByUserIdAndPointId" resultMap="WeaknessMemoryMap">
+    <select id="findLatestByUserIdAndPointId" resultMap="WeaknessMemoryMap">
         SELECT <include refid="Columns"/>
         FROM weakness_memory
-        WHERE user_id = #{userId} AND point_id = #{pointId}
+        WHERE user_id = #{userId}
+        AND point_id = #{pointId}
+        AND status &lt;&gt; 'SUPERSEDED'
+        ORDER BY last_seen_at DESC, id DESC
+        LIMIT 1
     </select>
 
     <select id="findByUserIdAndIds" resultMap="WeaknessMemoryMap">
@@ -80,18 +90,48 @@
         ORDER BY last_seen_at DESC, id ASC
     </select>
 
+    <select id="findActiveAndCandidateByUserId" resultMap="WeaknessMemoryMap">
+        SELECT
+        <include refid="Columns"/>
+        FROM weakness_memory
+        WHERE user_id = #{userId}
+        AND status IN ('NEW', 'ACTIVE', 'PRACTICING')
+        ORDER BY last_seen_at DESC, id ASC
+    </select>
+
     <select id="countAllByUserId" resultType="long">
         SELECT COUNT(*)
         FROM weakness_memory
         WHERE user_id = #{userId}
     </select>
 
+    <select id="countByUserIdAndStatus" resultType="int">
+        SELECT COUNT(*)
+        FROM weakness_memory
+        WHERE user_id = #{userId}
+          AND status = #{status}
+    </select>
+
+    <select id="findEvictionCandidates" resultMap="WeaknessMemoryMap">
+        SELECT
+        <include refid="Columns"/>
+        FROM weakness_memory
+        WHERE user_id = #{userId} AND status = #{status}
+        ORDER BY hit_count ASC, last_seen_at ASC, id ASC
+        LIMIT #{limit}
+    </select>
+
     <update id="updateMetricsAndStatus">
         UPDATE weakness_memory
         SET title = #{title},
+            trigger_cue    = #{triggerCue},
+            canonical_bad  = #{canonicalBad},
+            canonical_good = #{canonicalGood},
             memory_type = #{memoryType},
             family_id = #{familyId},
+            point_id       = #{pointId},
             status = #{status},
+            superseded_by  = #{supersededBy},
             hit_count = #{hitCount},
             recent_hit_count = #{recentHitCount},
             practiced_count = #{practicedCount},

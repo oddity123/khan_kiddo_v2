@@ -54,7 +54,7 @@ class DailyPracticeControllerTest {
     void clean() {
         jdbcTemplate.update("DELETE FROM practice_attempt");
         jdbcTemplate.update("DELETE FROM practice_session");
-        jdbcTemplate.update("DELETE FROM memory_evidence");
+        jdbcTemplate.update("DELETE FROM memory_event");
         jdbcTemplate.update("DELETE FROM weakness_memory");
         jdbcTemplate.update("DELETE FROM growth_card_evidence");
         jdbcTemplate.update("DELETE FROM growth_card");

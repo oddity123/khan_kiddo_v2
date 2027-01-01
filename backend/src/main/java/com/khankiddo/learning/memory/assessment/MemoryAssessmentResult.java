@@ -14,7 +14,7 @@ public class MemoryAssessmentResult {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class EvaluationDto {
-        private String targetPointId;
+        private Long targetMemoryId;
         private String outcome;
         private Boolean isCorrect;
         private Boolean independent;

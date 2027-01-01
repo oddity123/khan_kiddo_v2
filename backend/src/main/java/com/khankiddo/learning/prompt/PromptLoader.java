@@ -76,6 +76,14 @@ public class PromptLoader {
         return readPrompt("memory-assessment/user.txt");
     }
 
+    public String getSystemPromptMemoryConsolidation() {
+        return readPrompt("memory-consolidation/system.txt");
+    }
+
+    public String getMemoryConsolidationTemplate() {
+        return readPrompt("memory-consolidation/user.txt");
+    }
+
     public String fillTemplate(String template, String placeholder, String value) {
         return template.replace("{" + placeholder + "}", value);
     }

@@ -1,9 +1,9 @@
 package com.khankiddo.learning.memory.service;
 
 import com.khankiddo.learning.extensionconnect.ExtensionConnectTokenSupport;
-import com.khankiddo.learning.memory.domain.MemoryEvidence;
+import com.khankiddo.learning.memory.domain.MemoryEvent;
 import com.khankiddo.learning.memory.enums.EvidenceType;
-import com.khankiddo.learning.memory.mapper.MemoryEvidenceMapper;
+import com.khankiddo.learning.memory.mapper.MemoryEventMapper;
 import com.khankiddo.learning.util.TextSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,61 +21,90 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 记忆证据管理：幂等追加 HIT / PRACTICE_ERROR / TRANSFER_SUCCESS / PROMPTED_CORRECT。
+ * 记忆事件与溯源指针管理：
+ * - HIT 事件仅存 {@code analysisItemId} 外键指针（quote / correction 为 NULL），读时回查正本；
+ * - TRANSFER_SUCCESS / PROMPTED_CORRECT / PRACTICE_ERROR 存储 grounded quote 与 correction。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class MemoryEvidenceService {
+public class MemoryEventService {
 
-    private final MemoryEvidenceMapper evidenceMapper;
+    private final MemoryEventMapper eventMapper;
     private final Clock clock;
 
-    public boolean recordEvidence(
+    /**
+     * 记录 HIT 复发指针事件（不复制原句和改写正文）。
+     */
+    public boolean recordHitPointer(
             Long memoryId,
             Long userId,
             String analysisId,
-            String sentenceId,
+            Long analysisItemId,
+            LocalDateTime createdAt) {
+        if (memoryId == null || userId == null || analysisItemId == null) {
+            return false;
+        }
+        String dedupKey = buildHitItemDedupKey(analysisItemId);
+        return insertIdempotent(MemoryEvent.builder()
+                .memoryId(memoryId)
+                .userId(userId)
+                .analysisId(TextSupport.trimToNull(analysisId))
+                .analysisItemId(analysisItemId)
+                .eventType(EvidenceType.HIT.name())
+                .dedupKey(dedupKey)
+                .quote(null)
+                .correction(null)
+                .confidence(null)
+                .createdAt(createdAt != null ? createdAt : LocalDateTime.now(clock))
+                .build());
+    }
+
+    /**
+     * 记录非 HIT 信号事件（TRANSFER_SUCCESS / PROMPTED_CORRECT / PRACTICE_ERROR）。
+     */
+    public boolean recordSignalEvent(
+            Long memoryId,
+            Long userId,
+            String analysisId,
             EvidenceType type,
             String dedupKey,
-            String originalText,
-            String correctedText,
+            String quote,
+            String correction,
             BigDecimal confidence,
             LocalDateTime createdAt) {
         if (memoryId == null || userId == null || type == null || !StringUtils.hasText(dedupKey)) {
             return false;
         }
-        String normalizedKey = dedupKey.trim();
-        if (evidenceMapper.existsByMemoryIdAndDedupKey(memoryId, normalizedKey)) {
-            return false;
-        }
-        MemoryEvidence row = MemoryEvidence.builder()
+        return insertIdempotent(MemoryEvent.builder()
                 .memoryId(memoryId)
                 .userId(userId)
                 .analysisId(TextSupport.trimToNull(analysisId))
-                .sentenceId(TextSupport.trimToNull(sentenceId))
-                .evidenceType(type.name())
-                .dedupKey(normalizedKey)
-                .originalText(TextSupport.trimToNull(originalText))
-                .correctedText(TextSupport.trimToNull(correctedText))
+                .analysisItemId(null)
+                .eventType(type.name())
+                .dedupKey(dedupKey.trim())
+                .quote(TextSupport.trimToNull(quote))
+                .correction(TextSupport.trimToNull(correction))
                 .confidence(confidence)
                 .createdAt(createdAt != null ? createdAt : LocalDateTime.now(clock))
-                .build();
+                .build());
+    }
+
+    private boolean insertIdempotent(MemoryEvent row) {
+        if (eventMapper.existsByMemoryIdAndDedupKey(row.getMemoryId(), row.getDedupKey())) {
+            return false;
+        }
         try {
-            evidenceMapper.insert(row);
+            eventMapper.insert(row);
             return true;
         } catch (DataIntegrityViolationException ex) {
-            log.debug("memory evidence dedup conflict memoryId={} key={}", memoryId, normalizedKey);
+            log.debug("memory event dedup conflict memoryId={} key={}", row.getMemoryId(), row.getDedupKey());
             return false;
         }
     }
 
-    public static String buildHitDedupKey(String analysisId, Long sentenceId, String originalSentence) {
-        String prefix = "HIT:" + (StringUtils.hasText(analysisId) ? analysisId.trim() : "none") + ":";
-        if (sentenceId != null) {
-            return prefix + "S" + sentenceId;
-        }
-        return prefix + sha256Prefix16(originalSentence);
+    public static String buildHitItemDedupKey(Long analysisItemId) {
+        return "HIT:ITEM:" + analysisItemId;
     }
 
     public static String buildAttemptDedupKey(Long sessionId, int attemptNo) {
@@ -87,42 +116,42 @@ public class MemoryEvidenceService {
                 + ":" + sha256Prefix16(quote);
     }
 
-    public Optional<MemoryEvidence> findLatestHitOrEvidence(Long memoryId) {
+    public Optional<MemoryEvent> findLatestHitOrEvent(Long memoryId) {
         if (memoryId == null) {
             return Optional.empty();
         }
-        Optional<MemoryEvidence> latestHit = evidenceMapper.findLatestByMemoryIdAndType(
+        Optional<MemoryEvent> latestHit = eventMapper.findLatestByMemoryIdAndType(
                 memoryId, EvidenceType.HIT.name());
         if (latestHit.isPresent()) {
             return latestHit;
         }
-        List<MemoryEvidence> recent = evidenceMapper.findByMemoryId(memoryId, 1);
+        List<MemoryEvent> recent = eventMapper.findByMemoryId(memoryId, 1);
         return CollectionUtils.isEmpty(recent) ? Optional.empty() : Optional.of(recent.get(0));
     }
 
-    public Optional<MemoryEvidence> findDistinctHitOrEvidence(Long memoryId, Set<String> usedNormalizedOriginals) {
+    public Optional<MemoryEvent> findDistinctHitOrEvent(Long memoryId, Set<String> usedNormalizedOriginals) {
         if (memoryId == null) {
             return Optional.empty();
         }
         if (CollectionUtils.isEmpty(usedNormalizedOriginals)) {
-            return findLatestHitOrEvidence(memoryId);
+            return findLatestHitOrEvent(memoryId);
         }
-        List<MemoryEvidence> candidates = evidenceMapper.findByMemoryId(memoryId, 10);
+        List<MemoryEvent> candidates = eventMapper.findByMemoryId(memoryId, 10);
         if (CollectionUtils.isEmpty(candidates)) {
             return Optional.empty();
         }
-        for (MemoryEvidence candidate : candidates) {
-            if (EvidenceType.HIT.name().equals(candidate.getEvidenceType())
+        for (MemoryEvent candidate : candidates) {
+            if (EvidenceType.HIT.name().equals(candidate.getEventType())
                     && isDistinctOriginal(candidate.getOriginalText(), usedNormalizedOriginals)) {
                 return Optional.of(candidate);
             }
         }
-        for (MemoryEvidence candidate : candidates) {
+        for (MemoryEvent candidate : candidates) {
             if (isDistinctOriginal(candidate.getOriginalText(), usedNormalizedOriginals)) {
                 return Optional.of(candidate);
             }
         }
-        return findLatestHitOrEvidence(memoryId);
+        return findLatestHitOrEvent(memoryId);
     }
 
     private static boolean isDistinctOriginal(String originalText, Set<String> usedNormalizedOriginals) {
@@ -137,8 +166,8 @@ public class MemoryEvidenceService {
             return List.of();
         }
         String normalizedAnalysisId = analysisId.trim();
-        List<Long> affected = evidenceMapper.findDistinctMemoryIdsByUserIdAndAnalysisId(userId, normalizedAnalysisId);
-        evidenceMapper.deleteByUserIdAndAnalysisId(userId, normalizedAnalysisId);
+        List<Long> affected = eventMapper.findDistinctMemoryIdsByUserIdAndAnalysisId(userId, normalizedAnalysisId);
+        eventMapper.deleteByUserIdAndAnalysisId(userId, normalizedAnalysisId);
         return CollectionUtils.isEmpty(affected) ? List.of() : affected;
     }
 

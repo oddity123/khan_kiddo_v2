@@ -2,13 +2,13 @@ package com.khankiddo.learning.memory;
 
 import com.khankiddo.learning.mapper.ConversationAnalysisItemMapper;
 import com.khankiddo.learning.mapper.ConversationAnalysisMapper;
-import com.khankiddo.learning.memory.domain.MemoryEvidence;
+import com.khankiddo.learning.memory.domain.MemoryEvent;
 import com.khankiddo.learning.memory.domain.PracticeSession;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.memory.enums.MemoryStatus;
 import com.khankiddo.learning.memory.enums.MemoryType;
 import com.khankiddo.learning.memory.enums.PracticeType;
-import com.khankiddo.learning.memory.mapper.MemoryEvidenceMapper;
+import com.khankiddo.learning.memory.mapper.MemoryEventMapper;
 import com.khankiddo.learning.memory.mapper.PracticeSessionMapper;
 import com.khankiddo.learning.memory.mapper.WeaknessMemoryMapper;
 import com.khankiddo.learning.memory.service.MemoryPracticeService;
@@ -39,7 +39,7 @@ class MemoryServiceTest {
     @Autowired
     private WeaknessMemoryMapper memoryMapper;
     @Autowired
-    private MemoryEvidenceMapper evidenceMapper;
+    private MemoryEventMapper eventMapper;
     @Autowired
     private PracticeSessionMapper sessionMapper;
     @Autowired
@@ -53,7 +53,7 @@ class MemoryServiceTest {
     void clean() {
         jdbcTemplate.update("DELETE FROM practice_attempt");
         jdbcTemplate.update("DELETE FROM practice_session");
-        jdbcTemplate.update("DELETE FROM memory_evidence");
+        jdbcTemplate.update("DELETE FROM memory_event");
         jdbcTemplate.update("DELETE FROM weakness_memory");
         jdbcTemplate.update("DELETE FROM conversation_analysis_item");
         jdbcTemplate.update("DELETE FROM conversation_analysis");
@@ -68,7 +68,7 @@ class MemoryServiceTest {
         List<Long> affected1 = memoryService.recordAnalysisHits(1L, "ana-1");
         assertEquals(1, affected1.size());
 
-        WeaknessMemory afterFirst = memoryMapper.findByUserIdAndPointId(1L, "PAST_SIMPLE_DONE").orElseThrow();
+        WeaknessMemory afterFirst = memoryMapper.findLatestByUserIdAndPointId(1L, "PAST_SIMPLE_DONE").orElseThrow();
         assertEquals(MemoryStatus.NEW.name(), afterFirst.getStatus());
         assertEquals(MemoryType.GRAMMAR.name(), afterFirst.getMemoryType());
         assertEquals("FAM_TENSE", afterFirst.getFamilyId());
@@ -76,7 +76,7 @@ class MemoryServiceTest {
 
         // 幂等重跑同一分析不重复计数
         memoryService.recordAnalysisHits(1L, "ana-1");
-        assertEquals(1, memoryMapper.findByUserIdAndPointId(1L, "PAST_SIMPLE_DONE").orElseThrow().getHitCount());
+        assertEquals(1, memoryMapper.findLatestByUserIdAndPointId(1L, "PAST_SIMPLE_DONE").orElseThrow().getHitCount());
 
         // 第二场命中，达到确认阈值 → ACTIVE
         LocalDateTime t2 = LocalDateTime.now().minusDays(1);
@@ -84,22 +84,25 @@ class MemoryServiceTest {
                 item("ana-2", 1L, "Last night I eat pizza.", "PAST_SIMPLE_DONE", "eat -> ate")));
         memoryService.recordAnalysisHits(1L, "ana-2");
 
-        WeaknessMemory afterSecond = memoryMapper.findByUserIdAndPointId(1L, "PAST_SIMPLE_DONE").orElseThrow();
+        WeaknessMemory afterSecond = memoryMapper.findLatestByUserIdAndPointId(1L, "PAST_SIMPLE_DONE").orElseThrow();
         assertEquals(MemoryStatus.ACTIVE.name(), afterSecond.getStatus());
         assertEquals(2, afterSecond.getHitCount());
 
-        List<MemoryEvidence> evidences = evidenceMapper.findByMemoryId(afterSecond.getId(), null);
-        assertEquals(2, evidences.size());
+        List<MemoryEvent> events = eventMapper.findByMemoryId(afterSecond.getId(), null);
+        assertEquals(2, events.size());
+        // 指针式存储：quote / correction 为 NULL，但 JOIN 回查 originalText 不为空
+        assertTrue(events.stream().allMatch(e -> e.getQuote() == null && e.getCorrection() == null));
+        assertTrue(events.stream().allMatch(e -> e.getAnalysisItemId() != null && e.getOriginalText() != null));
 
         // 删除 ana-2：保留记忆，回退为 hitCount=1 / NEW
         memoryService.handleAnalysisDeleted(1L, "ana-2");
-        WeaknessMemory afterDeleteOne = memoryMapper.findByUserIdAndPointId(1L, "PAST_SIMPLE_DONE").orElseThrow();
+        WeaknessMemory afterDeleteOne = memoryMapper.findLatestByUserIdAndPointId(1L, "PAST_SIMPLE_DONE").orElseThrow();
         assertEquals(1, afterDeleteOne.getHitCount());
         assertEquals(MemoryStatus.NEW.name(), afterDeleteOne.getStatus());
 
         // 删除 ana-1：无残留证据与会话 → 清理孤立记忆
         memoryService.handleAnalysisDeleted(1L, "ana-1");
-        assertTrue(memoryMapper.findByUserIdAndPointId(1L, "PAST_SIMPLE_DONE").isEmpty());
+        assertTrue(memoryMapper.findLatestByUserIdAndPointId(1L, "PAST_SIMPLE_DONE").isEmpty());
     }
 
     @Test
@@ -125,7 +128,9 @@ class MemoryServiceTest {
         assertTrue(memoryService.ensureMemoryForPoint(3L, "CHINESE_EXPRESSION").isEmpty());
         assertTrue(memoryService.ensureMemoryForPoint(3L, "UNKNOWN_POINT_XYZ").isEmpty());
         assertTrue(memoryService.ensureMemoryForPoint(3L, "STRUCTURE_OTHER").isEmpty());
-        assertTrue(memoryService.ensureMemoryForPoint(3L, "COLLOCATION").isEmpty());
+        WeaknessMemory collocation = memoryService.ensureMemoryForPoint(3L, "COLLOCATION").orElseThrow();
+        assertEquals(MemoryType.GRAMMAR.name(), collocation.getMemoryType());
+        assertEquals("FAM_PREPOSITION", collocation.getFamilyId());
         assertTrue(memoryService.ensureMemoryForPoint(3L, "UNCLASSIFIED").isEmpty());
     }
 
@@ -133,7 +138,6 @@ class MemoryServiceTest {
     void skipsNonMemoryTrackablePoints() {
         insertAnalysis(5L, "ana-non-trackable", LocalDateTime.now(), List.of(
                 item("ana-non-trackable", 1L, "Sentence one.", "STRUCTURE_OTHER", "fix 1"),
-                item("ana-non-trackable", 2L, "Sentence two.", "COLLOCATION", "fix 2"),
                 item("ana-non-trackable", 3L, "Sentence three.", "LEXICAL_GAP", "fix 3"),
                 item("ana-non-trackable", 4L, "Sentence four.", "SENTENCE_LOOSE_AND", "fix 4"),
                 item("ana-non-trackable", 5L, "Sentence five.", "UNCLASSIFIED", "fix 5")));

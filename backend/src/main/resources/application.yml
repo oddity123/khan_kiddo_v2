@@ -75,14 +75,29 @@ app:
       - chatgpt_history
       - chatgpt_share
       - chatgpt_mcp
-  # ChatGPT 插件 / 远程 Streamable HTTP MCP 与轻量 OAuth 2.1 PKCE
+  # AI 客户端远程 Streamable HTTP MCP 与轻量 OAuth 2.1 PKCE（ChatGPT / Gemini / Claude / 豆包等）
   mcp:
     enabled: ${MCP_ENABLED:true}
     public-base-url: ${MCP_PUBLIC_BASE_URL:https://khankiddo.top}
     oauth-client-id: ${MCP_OAUTH_CLIENT_ID:khankiddo-chatgpt-plugin}
     oauth-allowed-redirect-uri-prefixes:
+      # ChatGPT
       - "https://chatgpt.com/"
       - "https://chat.openai.com/"
+      # Google / Gemini custom MCP
+      - "https://oauth-redirect.googleusercontent.com/r/"
+      - "https://oauth-redirect-sandbox.googleusercontent.com/r/"
+      # Claude
+      - "https://claude.ai/api/mcp/auth_callback"
+      - "https://claude.com/api/mcp/auth_callback"
+      # Cursor (cloud agents)
+      - "https://www.cursor.com/agents/mcp/oauth/callback"
+      # 豆包 / 扣子（桌面端通常走下方 localhost/127.0.0.1 回调；网页端暂按主域前缀放行，待实测后可收紧到精确路径）
+      - "https://www.doubao.com/"
+      - "https://doubao.com/"
+      - "https://www.coze.cn/"
+      - "https://www.coze.com/"
+      # 本地调试 / 桌面端 loopback 回调
       - "http://localhost:"
       - "http://127.0.0.1:"
     oauth-code-ttl-seconds: ${MCP_OAUTH_CODE_TTL_SECONDS:300}
@@ -93,6 +108,14 @@ app:
   weakness-memory:
     enabled: ${WEAKNESS_MEMORY_ENABLED:true}
     assessment-enabled: ${WEAKNESS_MEMORY_ASSESSMENT_ENABLED:true}
+    consolidation-enabled: ${WEAKNESS_MEMORY_CONSOLIDATION_ENABLED:true}
+    max-active-memories: 15
+    max-candidate-memories: 20
+    consolidation-max-items-per-analysis: 25
+    consolidation-cross-session-examples: 3
+    qdrant-collection-name: ${QDRANT_MEMORY_COLLECTION:learner_memories}
+    vector-retrieval-max-results: 5
+    vector-retrieval-min-score: 0.50
     confirm-min-hits: 2
     recent-window-days: 30
     mastery-min-practices: 5
@@ -116,7 +139,7 @@ app:
     review-interval-active-days: 1
     review-interval-practicing-days: 2
     review-interval-mastered-days: 14
-    assessment-max-targets: 3
+    assessment-max-targets: 8
     assessment-max-transcript-chars: 8000
     exclude-recommend-point-ids:
       - LEXICAL_GAP

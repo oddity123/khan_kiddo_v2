@@ -1,0 +1,71 @@
+{
+  "type": "object",
+  "properties": {
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "ADD",
+              "MERGE",
+              "UPDATE",
+              "NOOP"
+            ],
+            "description": "ADD=新建具体微习惯；MERGE=归并到已有微习惯；UPDATE=刷新已有微习惯描述并关联本场错句；NOOP=偶发口误或无法抽象为稳定微习惯"
+          },
+          "targetMemoryId": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "MERGE/UPDATE 时填已有记忆列表中的 id；ADD/NOOP 时填 0"
+          },
+          "title": {
+            "type": "string",
+            "description": "具体可执行的中文微习惯短名（<=40字），必须指明具体结构/搭配/词形规律；NOOP 填空字符串"
+          },
+          "triggerCue": {
+            "type": "string",
+            "description": "开口前 1 秒自检口诀（<=60字）；NOOP 填空字符串"
+          },
+          "anchorPointId": {
+            "type": "string",
+            "description": "从本组关联错句中选最贴切的 pointId；NOOP 填空字符串"
+          },
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "原样回传本组关联的输入 itemId 列表"
+          },
+          "canonicalBad": {
+            "type": "string",
+            "description": "从本组 itemIds 原句中逐字摘录最具代表性的一句；NOOP 填空字符串"
+          },
+          "canonicalGood": {
+            "type": "string",
+            "description": "该句对应的最地道英文改写；NOOP 填空字符串"
+          }
+        },
+        "required": [
+          "op",
+          "targetMemoryId",
+          "title",
+          "triggerCue",
+          "anchorPointId",
+          "itemIds",
+          "canonicalBad",
+          "canonicalGood"
+        ],
+        "additionalProperties": false
+      },
+      "description": "针对本场可追踪错句的微习惯归并操作列表"
+    }
+  },
+  "required": [
+    "operations"
+  ],
+  "additionalProperties": false
+}

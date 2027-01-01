@@ -214,18 +214,24 @@ CREATE TABLE IF NOT EXISTS `conversation_analysis_task`
 -- 已有库：ALTER TABLE conversation_analysis_task MODIFY COLUMN conversation_content MEDIUMTEXT NULL COMMENT '排队/执行中的对话原文；SUCCEEDED 后清空，正本在 conversation_analysis';
 -- 已有库（可选回收）：UPDATE conversation_analysis_task SET conversation_content = NULL WHERE status = 'SUCCEEDED' AND conversation_content IS NOT NULL;
 
--- 口语薄弱点长期记忆（Analysis → Memory → Practice → Assessment → Review → Memory Update 闭环）
--- 已有库可清理旧表：DROP TABLE IF EXISTS `user_weakness_memory`;
+-- 口语薄弱点长期记忆（语义微习惯 + 指针式生命周期事件闭环）
+-- 已有测试库升级（旧表数据可清理）：
+-- DROP TABLE IF EXISTS `memory_evidence`;
+-- DROP TABLE IF EXISTS `weakness_memory`;
 
 CREATE TABLE IF NOT EXISTS `weakness_memory`
 (
     `id`                  BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id`             BIGINT        NOT NULL COMMENT '所属用户 ID',
-    `title`               VARCHAR(255)  NOT NULL COMMENT '薄弱点描述（源自知识点字典或人工调整）',
+    `title`          VARCHAR(255) NOT NULL COMMENT '具体口语微习惯短名（语义归并产出）',
+    `trigger_cue`    VARCHAR(255)          DEFAULT NULL COMMENT '开口前自检提示（如：说到 spend + 时间，后面接 doing）',
+    `canonical_bad`  TEXT                  DEFAULT NULL COMMENT '最具代表性的典型错句（供列表/Core Memory 0-JOIN 展示）',
+    `canonical_good` TEXT                  DEFAULT NULL COMMENT '最具代表性的对应地道改写',
     `memory_type`         VARCHAR(32)   NOT NULL COMMENT 'GRAMMAR | HABIT | LEXICAL',
-    `family_id`           VARCHAR(100)  NOT NULL COMMENT '错误家族 ID',
-    `point_id`            VARCHAR(100)  NOT NULL COMMENT '具体知识点 ID',
-    `status`              VARCHAR(32)   NOT NULL DEFAULT 'NEW' COMMENT 'NEW | ACTIVE | PRACTICING | MASTERED | ARCHIVED',
+    `family_id`      VARCHAR(100)          DEFAULT NULL COMMENT '软锚点：错误家族 ID',
+    `point_id`       VARCHAR(100)          DEFAULT NULL COMMENT '软锚点：知识点 ID（允许同 point_id 拆出多个微习惯）',
+    `status`         VARCHAR(32)  NOT NULL DEFAULT 'NEW' COMMENT 'NEW | ACTIVE | PRACTICING | MASTERED | ARCHIVED | SUPERSEDED',
+    `superseded_by`  BIGINT                DEFAULT NULL COMMENT '若被合并替代，指向新记忆 ID',
     `hit_count`           INT           NOT NULL DEFAULT 0 COMMENT '真实分析累计命中次数',
     `recent_hit_count`    INT           NOT NULL DEFAULT 0 COMMENT '近期窗口内命中次数',
     `practiced_count`     INT           NOT NULL DEFAULT 0 COMMENT '累计练习次数',
@@ -238,28 +244,29 @@ CREATE TABLE IF NOT EXISTS `weakness_memory`
     `next_review_at`      DATETIME               DEFAULT NULL COMMENT '下次建议复习时间',
     `created_at`          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at`          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `uk_weakness_memory_user_point` (`user_id`, `point_id`),
+    INDEX `idx_weakness_memory_user_point` (`user_id`, `point_id`),
     INDEX `idx_weakness_memory_user_status` (`user_id`, `status`, `last_seen_at`),
     INDEX `idx_weakness_memory_user_review` (`user_id`, `status`, `next_review_at`)
-) ENGINE = InnoDB COMMENT ='用户口语薄弱点长期记忆主表';
+) ENGINE = InnoDB COMMENT ='用户口语薄弱点长期记忆主表（语义微习惯）';
 
-CREATE TABLE IF NOT EXISTS `memory_evidence`
+CREATE TABLE IF NOT EXISTS `memory_event`
 (
-    `id`             BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `memory_id`      BIGINT       NOT NULL COMMENT '所属薄弱点记忆 ID',
-    `user_id`        BIGINT       NOT NULL COMMENT '所属用户 ID',
-    `analysis_id`    VARCHAR(64)           DEFAULT NULL COMMENT '来源分析 ID',
-    `sentence_id`    VARCHAR(64)           DEFAULT NULL COMMENT '来源句子 ID',
-    `evidence_type`  VARCHAR(32)  NOT NULL COMMENT 'HIT | PRACTICE_ERROR | TRANSFER_SUCCESS | PROMPTED_CORRECT',
-    `dedup_key`      VARCHAR(160) NOT NULL COMMENT '幂等去重键',
-    `original_text`  TEXT                  DEFAULT NULL COMMENT '用户原始表达',
-    `corrected_text` TEXT                  DEFAULT NULL COMMENT '建议/目标表达',
-    `confidence`     DECIMAL(5, 4)         DEFAULT NULL COMMENT '置信度',
-    `created_at`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY `uk_memory_evidence_dedup` (`memory_id`, `dedup_key`),
-    INDEX `idx_memory_evidence_memory_time` (`memory_id`, `created_at`),
-    INDEX `idx_memory_evidence_user_analysis` (`user_id`, `analysis_id`)
-) ENGINE = InnoDB COMMENT ='薄弱点记忆证据追加表';
+    `id`               BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `memory_id`        BIGINT       NOT NULL COMMENT '所属记忆 ID（N:1 weakness_memory）',
+    `user_id`          BIGINT       NOT NULL COMMENT '所属用户 ID',
+    `analysis_id`      VARCHAR(64)           DEFAULT NULL COMMENT '来源分析 ID',
+    `analysis_item_id` BIGINT                DEFAULT NULL COMMENT '指针：指向 conversation_analysis_item.id（HIT/复发不存原文）',
+    `event_type`       VARCHAR(32)  NOT NULL COMMENT 'HIT | PRACTICE_ERROR | TRANSFER_SUCCESS | PROMPTED_CORRECT',
+    `dedup_key`        VARCHAR(160) NOT NULL COMMENT '幂等去重键',
+    `quote`            TEXT                  DEFAULT NULL COMMENT '仅 TRANSFER_SUCCESS/PROMPTED_CORRECT/PRACTICE_ERROR 填原文；HIT 为 NULL',
+    `correction`       TEXT                  DEFAULT NULL COMMENT '仅非 HIT 信号填目标表达；HIT 为 NULL',
+    `confidence`       DECIMAL(5, 4)         DEFAULT NULL COMMENT '置信度',
+    `created_at`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY `uk_memory_event_dedup` (`memory_id`, `dedup_key`),
+    INDEX `idx_memory_event_memory_time` (`memory_id`, `created_at`),
+    INDEX `idx_memory_event_user_analysis` (`user_id`, `analysis_id`),
+    INDEX `idx_memory_event_item` (`analysis_item_id`)
+) ENGINE = InnoDB COMMENT ='薄弱点记忆生命周期事件与溯源指针表';
 
 CREATE TABLE IF NOT EXISTS `practice_session`
 (

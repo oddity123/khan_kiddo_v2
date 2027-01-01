@@ -1,14 +1,14 @@
 package com.khankiddo.learning.memory;
 
 import com.khankiddo.learning.config.WeaknessMemoryProperties;
-import com.khankiddo.learning.memory.domain.MemoryEvidence;
+import com.khankiddo.learning.memory.domain.MemoryEvent;
 import com.khankiddo.learning.memory.domain.PracticeAttempt;
 import com.khankiddo.learning.memory.domain.PracticeSession;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.memory.enums.EvidenceType;
 import com.khankiddo.learning.memory.enums.MemoryStatus;
 import com.khankiddo.learning.memory.enums.MemoryType;
-import com.khankiddo.learning.memory.mapper.MemoryEvidenceMapper;
+import com.khankiddo.learning.memory.mapper.MemoryEventMapper;
 import com.khankiddo.learning.memory.mapper.PracticeAttemptMapper;
 import com.khankiddo.learning.memory.mapper.PracticeSessionMapper;
 import com.khankiddo.learning.memory.mapper.WeaknessMemoryMapper;
@@ -35,7 +35,7 @@ class MemoryMasteryAndLifecycleTest {
     @Mock
     private WeaknessMemoryMapper memoryMapper;
     @Mock
-    private MemoryEvidenceMapper evidenceMapper;
+    private MemoryEventMapper eventMapper;
     @Mock
     private PracticeSessionMapper sessionMapper;
     @Mock
@@ -50,7 +50,7 @@ class MemoryMasteryAndLifecycleTest {
         properties = new WeaknessMemoryProperties();
         lifecycleService = new MemoryLifecycleService(properties);
         masteryService = new MemoryMasteryService(
-                properties, memoryMapper, evidenceMapper, sessionMapper, attemptMapper, lifecycleService);
+                properties, memoryMapper, eventMapper, sessionMapper, attemptMapper, lifecycleService);
     }
 
     @Test
@@ -79,10 +79,10 @@ class MemoryMasteryAndLifecycleTest {
                 attempt(3L, 100L, true, false, true, 70, now.minusDays(2)),
                 attempt(4L, 101L, true, true, false, 95, now.minusDays(1)),
                 attempt(5L, 101L, true, true, false, 95, now)));
-        when(evidenceMapper.findByMemoryId(10L, null)).thenReturn(List.of(
-                MemoryEvidence.builder().id(1L).evidenceType(EvidenceType.HIT.name())
+        when(eventMapper.findByMemoryId(10L, null)).thenReturn(List.of(
+                MemoryEvent.builder().id(1L).eventType(EvidenceType.HIT.name())
                         .createdAt(now.minusDays(10)).build(),
-                MemoryEvidence.builder().id(2L).evidenceType(EvidenceType.TRANSFER_SUCCESS.name())
+                MemoryEvent.builder().id(2L).eventType(EvidenceType.TRANSFER_SUCCESS.name())
                         .dedupKey("ATTEMPT:101:2").analysisId("a2")
                         .createdAt(now).build()));
 
@@ -118,7 +118,7 @@ class MemoryMasteryAndLifecycleTest {
                 attempt(3L, 200L, true, false, true, 70, now.minusDays(2)),
                 attempt(4L, 201L, true, false, true, 70, now.minusDays(1)),
                 attempt(5L, 201L, true, false, true, 70, now)));
-        when(evidenceMapper.findByMemoryId(11L, null)).thenReturn(List.of());
+        when(eventMapper.findByMemoryId(11L, null)).thenReturn(List.of());
 
         WeaknessMemory updated = masteryService.recalculateAndSave(memory, now);
 
@@ -155,7 +155,7 @@ class MemoryMasteryAndLifecycleTest {
                 PracticeSession.builder().id(300L).analysisId("a3").totalAttempts(1).build()));
         when(attemptMapper.findByMemoryId(13L)).thenReturn(List.of(
                 attempt(1L, 300L, false, false, false, 20, now)));
-        when(evidenceMapper.findByMemoryId(13L, null)).thenReturn(List.of());
+        when(eventMapper.findByMemoryId(13L, null)).thenReturn(List.of());
 
         WeaknessMemory updated = masteryService.recalculateAndSave(memory, now);
 

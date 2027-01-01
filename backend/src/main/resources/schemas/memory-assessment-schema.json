@@ -6,10 +6,10 @@
       "items": {
         "type": "object",
         "properties": {
-          "targetPointId": {
-            "type": "string",
-            "minLength": 1,
-            "description": "必须原样回传输入目标列表中的 pointId"
+          "targetMemoryId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "必须原样回传输入目标列表中的 memoryId"
           },
           "outcome": {
             "type": "string",
@@ -51,7 +51,7 @@
           }
         },
         "required": [
-          "targetPointId",
+          "targetMemoryId",
           "outcome",
           "isCorrect",
           "independent",
@@ -63,7 +63,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "针对输入中每个目标薄弱点的评估结果"
+      "description": "针对输入中每个目标微习惯记忆的评估结果"
     }
   },
   "required": ["evaluations"],

@@ -3,8 +3,9 @@ package com.khankiddo.learning.llm;
 import com.khankiddo.learning.config.AiLlmProperties;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.config.LlmModelProperties;
-import com.khankiddo.learning.util.SchemaLoader;
 import com.khankiddo.learning.memory.assessment.MemoryAssessmentOutputPolicy;
+import com.khankiddo.learning.memory.consolidation.MemoryConsolidationOutputPolicy;
+import com.khankiddo.learning.util.SchemaLoader;
 import dev.langchain4j.http.client.HttpClientBuilder;
 import dev.langchain4j.http.client.spring.restclient.SpringRestClientBuilder;
 import dev.langchain4j.model.chat.ChatModel;
@@ -15,7 +16,6 @@ import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.util.List;
@@ -31,6 +31,7 @@ public class LlmChatModelFactory {
     private final List<GrammarStructuredOutputPolicy> grammarStructuredOutputPolicies;
     private final PhraseCardReviewOutputPolicy phraseCardReviewOutputPolicy;
     private final MemoryAssessmentOutputPolicy memoryAssessmentOutputPolicy;
+    private final MemoryConsolidationOutputPolicy memoryConsolidationOutputPolicy;
     private final UserSentenceMergeOutputPolicy userSentenceMergeOutputPolicy;
     private final HttpClientBuilder httpClientBuilder;
     private final Duration defaultChatTimeout;
@@ -47,6 +48,7 @@ public class LlmChatModelFactory {
             List<GrammarStructuredOutputPolicy> grammarStructuredOutputPolicies,
             PhraseCardReviewOutputPolicy phraseCardReviewOutputPolicy,
             MemoryAssessmentOutputPolicy memoryAssessmentOutputPolicy,
+            MemoryConsolidationOutputPolicy memoryConsolidationOutputPolicy,
             UserSentenceMergeOutputPolicy userSentenceMergeOutputPolicy,
             @Qualifier("openAiChatModelHttpClientBuilder") HttpClientBuilder httpClientBuilder,
             @Value("${langchain4j.open-ai.chat-model.max-retries:1}") Integer defaultMaxRetries,
@@ -58,6 +60,7 @@ public class LlmChatModelFactory {
         this.grammarStructuredOutputPolicies = grammarStructuredOutputPolicies;
         this.phraseCardReviewOutputPolicy = phraseCardReviewOutputPolicy;
         this.memoryAssessmentOutputPolicy = memoryAssessmentOutputPolicy;
+        this.memoryConsolidationOutputPolicy = memoryConsolidationOutputPolicy;
         this.userSentenceMergeOutputPolicy = userSentenceMergeOutputPolicy;
         this.httpClientBuilder = httpClientBuilder;
         this.defaultChatTimeout = conversationAnalysisProperties.getChatTimeout();
@@ -99,6 +102,15 @@ public class LlmChatModelFactory {
     public ChatModel chatForMemoryAssessment(ResolvedLlmModel model) {
         GrammarStreamingModelSpec spec = memoryAssessmentOutputPolicy.buildSpec(model);
         String cacheKey = cacheKey(model) + "|memory-assessment" + spec.getCacheSuffix() + "|chat";
+        return chatCache.computeIfAbsent(cacheKey, key -> buildChatModel(model.getConfig(), spec));
+    }
+
+    /**
+     * 语义微习惯归并：按模型选择 json_schema 或 json_object。
+     */
+    public ChatModel chatForMemoryConsolidation(ResolvedLlmModel model) {
+        GrammarStreamingModelSpec spec = memoryConsolidationOutputPolicy.buildSpec(model);
+        String cacheKey = cacheKey(model) + "|memory-consolidation" + spec.getCacheSuffix() + "|chat";
         return chatCache.computeIfAbsent(cacheKey, key -> buildChatModel(model.getConfig(), spec));
     }
 

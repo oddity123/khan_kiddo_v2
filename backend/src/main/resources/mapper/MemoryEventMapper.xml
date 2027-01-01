@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.khankiddo.learning.memory.mapper.MemoryEventMapper">
+
+    <resultMap id="MemoryEventMap" type="com.khankiddo.learning.memory.domain.MemoryEvent">
+        <id column="id" property="id"/>
+        <result column="memory_id" property="memoryId"/>
+        <result column="user_id" property="userId"/>
+        <result column="analysis_id" property="analysisId"/>
+        <result column="analysis_item_id" property="analysisItemId"/>
+        <result column="event_type" property="eventType"/>
+        <result column="dedup_key" property="dedupKey"/>
+        <result column="quote" property="quote"/>
+        <result column="correction" property="correction"/>
+        <result column="confidence" property="confidence"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="sentence_id" property="sentenceId"/>
+        <result column="original_text" property="originalText"/>
+        <result column="corrected_text" property="correctedText"/>
+        <result column="point_id" property="pointId"/>
+    </resultMap>
+
+    <sql id="HydratedColumns">
+        me.id,
+        me.memory_id,
+        me.user_id,
+        me.analysis_id,
+        me.analysis_item_id,
+        me.event_type,
+        me.dedup_key,
+        me.quote,
+        me.correction,
+        me.confidence,
+        me.created_at,
+        CAST(cai.sentence_id AS CHAR) AS sentence_id,
+        COALESCE(me.quote, cai.original_sentence) AS original_text,
+        COALESCE(me.correction, cai.suggestion) AS corrected_text,
+        cai.point_id AS point_id
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO memory_event
+            (memory_id, user_id, analysis_id, analysis_item_id, event_type,
+             dedup_key, quote, correction, confidence, created_at)
+        VALUES
+            (#{memoryId}, #{userId}, #{analysisId}, #{analysisItemId}, #{eventType},
+             #{dedupKey}, #{quote}, #{correction}, #{confidence}, #{createdAt})
+    </insert>
+
+    <select id="existsByMemoryIdAndDedupKey" resultType="boolean">
+        SELECT CASE WHEN COUNT(*) > 0 THEN TRUE ELSE FALSE END
+        FROM memory_event
+        WHERE memory_id = #{memoryId} AND dedup_key = #{dedupKey}
+    </select>
+
+    <select id="existsByUserIdAndAnalysisIdAndType" resultType="boolean">
+        SELECT CASE WHEN COUNT(*) > 0 THEN TRUE ELSE FALSE END
+        FROM memory_event
+        WHERE user_id = #{userId}
+          AND analysis_id = #{analysisId}
+          AND event_type = #{eventType}
+    </select>
+
+    <select id="findByMemoryId" resultMap="MemoryEventMap">
+        SELECT <include refid="HydratedColumns"/>
+        FROM memory_event me
+        LEFT JOIN conversation_analysis_item cai ON me.analysis_item_id = cai.id
+        WHERE me.memory_id = #{memoryId}
+        ORDER BY me.created_at DESC, me.id DESC
+        <if test="limit != null and limit > 0">
+            LIMIT #{limit}
+        </if>
+    </select>
+
+    <select id="findByMemoryIdAndTypes" resultMap="MemoryEventMap">
+        SELECT <include refid="HydratedColumns"/>
+        FROM memory_event me
+        LEFT JOIN conversation_analysis_item cai ON me.analysis_item_id = cai.id
+        WHERE me.memory_id = #{memoryId}
+        <if test="types != null and !types.isEmpty()">
+            AND me.event_type IN
+            <foreach collection="types" item="type" open="(" separator="," close=")">
+                #{type}
+            </foreach>
+        </if>
+        ORDER BY me.created_at ASC, me.id ASC
+    </select>
+
+    <select id="findByUserIdAndAnalysisId" resultMap="MemoryEventMap">
+        SELECT <include refid="HydratedColumns"/>
+        FROM memory_event me
+        LEFT JOIN conversation_analysis_item cai ON me.analysis_item_id = cai.id
+        WHERE me.user_id = #{userId}
+          AND me.analysis_id = #{analysisId}
+        ORDER BY me.created_at ASC, me.id ASC
+    </select>
+
+    <select id="findLatestByMemoryIdAndType" resultMap="MemoryEventMap">
+        SELECT <include refid="HydratedColumns"/>
+        FROM memory_event me
+        LEFT JOIN conversation_analysis_item cai ON me.analysis_item_id = cai.id
+        WHERE me.memory_id = #{memoryId} AND me.event_type = #{eventType}
+        ORDER BY me.created_at DESC, me.id DESC
+        LIMIT 1
+    </select>
+
+    <select id="findLatestByMemoryIdAndTypeExcludingAnalysis" resultMap="MemoryEventMap">
+        SELECT <include refid="HydratedColumns"/>
+        FROM memory_event me
+        LEFT JOIN conversation_analysis_item cai ON me.analysis_item_id = cai.id
+        WHERE me.memory_id = #{memoryId}
+          AND me.event_type = #{eventType}
+          AND (me.analysis_id IS NULL OR me.analysis_id &lt;&gt; #{excludeAnalysisId})
+        ORDER BY me.created_at DESC, me.id DESC
+        LIMIT 1
+    </select>
+
+    <select id="countByMemoryIdAndType" resultType="int">
+        SELECT COUNT(*)
+        FROM memory_event
+        WHERE memory_id = #{memoryId} AND event_type = #{eventType}
+    </select>
+
+    <select id="countByMemoryIdAndTypeSince" resultType="int">
+        SELECT COUNT(*)
+        FROM memory_event
+        WHERE memory_id = #{memoryId}
+          AND event_type = #{eventType}
+          AND created_at &gt;= #{since}
+    </select>
+
+    <select id="countDistinctAnalysesByMemoryIdAndType" resultType="int">
+        SELECT COUNT(DISTINCT analysis_id)
+        FROM memory_event
+        WHERE memory_id = #{memoryId}
+          AND event_type = #{eventType}
+          AND analysis_id IS NOT NULL
+    </select>
+
+    <select id="countDistinctAnalysesByMemoryIdAndTypeSince" resultType="int">
+        SELECT COUNT(DISTINCT analysis_id)
+        FROM memory_event
+        WHERE memory_id = #{memoryId}
+          AND event_type = #{eventType}
+          AND analysis_id IS NOT NULL
+          AND created_at &gt;= #{since}
+    </select>
+
+    <select id="findLatestCreatedAtByMemoryIdAndType" resultType="java.time.LocalDateTime">
+        SELECT MAX(created_at)
+        FROM memory_event
+        WHERE memory_id = #{memoryId} AND event_type = #{eventType}
+    </select>
+
+    <select id="countByMemoryId" resultType="long">
+        SELECT COUNT(*)
+        FROM memory_event
+        WHERE memory_id = #{memoryId}
+    </select>
+
+    <select id="findDistinctMemoryIdsByUserIdAndAnalysisId" resultType="long">
+        SELECT DISTINCT memory_id
+        FROM memory_event
+        WHERE user_id = #{userId} AND analysis_id = #{analysisId}
+    </select>
+
+    <delete id="deleteByUserIdAndAnalysisId">
+        DELETE FROM memory_event
+        WHERE user_id = #{userId} AND analysis_id = #{analysisId}
+    </delete>
+
+    <delete id="deleteByMemoryId">
+        DELETE FROM memory_event
+        WHERE memory_id = #{memoryId}
+    </delete>
+</mapper>

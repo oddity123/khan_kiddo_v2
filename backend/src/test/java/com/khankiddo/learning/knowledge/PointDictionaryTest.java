@@ -5,9 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class PointDictionaryTest {
 
@@ -60,7 +58,7 @@ class PointDictionaryTest {
     }
 
     @Test
-    void memoryTrackableExcludesOtherCollocationLexicalLooseAndUnclassified() {
+    void memoryTrackableExcludesOtherLexicalLooseAndUnclassified() {
         PointDictionary dict = PointDictionary.loadFromClasspath("knowledge/point-dictionary-v1.json");
         Set<String> expectedNonTrackable = Set.of(
                 "FLUENCY_OTHER",
@@ -73,7 +71,6 @@ class PointDictionaryTest {
                 "WORD_FORM_OTHER",
                 "STRUCTURE_OTHER",
                 "PRONOUN_OTHER",
-                "COLLOCATION",
                 "LEXICAL_GAP",
                 "SENTENCE_LOOSE_AND",
                 "UNCLASSIFIED"
@@ -81,7 +78,7 @@ class PointDictionaryTest {
         for (String pointId : expectedNonTrackable) {
             assertFalse(dict.require(pointId).isMemoryTrackable(), pointId + " should not be memoryTrackable");
         }
-        for (String trackableId : List.of("PAST_SIMPLE_DONE", "FEEL_ED_ADJ", "FLUENCY_INCOMPLETE", "FLUENCY_REDUNDANCY")) {
+        for (String trackableId : List.of("PAST_SIMPLE_DONE", "FEEL_ED_ADJ", "COLLOCATION", "FLUENCY_INCOMPLETE", "FLUENCY_REDUNDANCY")) {
             assertTrue(dict.require(trackableId).isMemoryTrackable(), trackableId + " should be memoryTrackable");
         }
     }

@@ -163,10 +163,14 @@ CREATE TABLE IF NOT EXISTS weakness_memory
     id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id             BIGINT        NOT NULL,
     title               VARCHAR(255)  NOT NULL,
+    trigger_cue    VARCHAR(255),
+    canonical_bad  TEXT,
+    canonical_good TEXT,
     memory_type         VARCHAR(32)   NOT NULL,
-    family_id           VARCHAR(100)  NOT NULL,
-    point_id            VARCHAR(100)  NOT NULL,
+    family_id      VARCHAR(100),
+    point_id       VARCHAR(100),
     status              VARCHAR(32)   NOT NULL DEFAULT 'NEW',
+    superseded_by  BIGINT,
     hit_count           INT           NOT NULL DEFAULT 0,
     recent_hit_count    INT           NOT NULL DEFAULT 0,
     practiced_count     INT           NOT NULL DEFAULT 0,
@@ -178,9 +182,11 @@ CREATE TABLE IF NOT EXISTS weakness_memory
     last_practiced_at   TIMESTAMP,
     next_review_at      TIMESTAMP,
     created_at          TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at          TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (user_id, point_id)
+    updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX IF NOT EXISTS idx_weakness_memory_user_point
+    ON weakness_memory (user_id, point_id);
 
 CREATE INDEX IF NOT EXISTS idx_weakness_memory_user_status
     ON weakness_memory (user_id, status, last_seen_at);
@@ -188,27 +194,30 @@ CREATE INDEX IF NOT EXISTS idx_weakness_memory_user_status
 CREATE INDEX IF NOT EXISTS idx_weakness_memory_user_review
     ON weakness_memory (user_id, status, next_review_at);
 
-CREATE TABLE IF NOT EXISTS memory_evidence
+CREATE TABLE IF NOT EXISTS memory_event
 (
-    id             BIGINT AUTO_INCREMENT PRIMARY KEY,
-    memory_id      BIGINT       NOT NULL,
-    user_id        BIGINT       NOT NULL,
-    analysis_id    VARCHAR(64),
-    sentence_id    VARCHAR(64),
-    evidence_type  VARCHAR(32)  NOT NULL,
-    dedup_key      VARCHAR(160) NOT NULL,
-    original_text  TEXT,
-    corrected_text TEXT,
-    confidence     DECIMAL(5, 4),
-    created_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id               BIGINT AUTO_INCREMENT PRIMARY KEY,
+    memory_id        BIGINT       NOT NULL,
+    user_id          BIGINT       NOT NULL,
+    analysis_id      VARCHAR(64),
+    analysis_item_id BIGINT,
+    event_type       VARCHAR(32)  NOT NULL,
+    dedup_key        VARCHAR(160) NOT NULL,
+    quote            TEXT,
+    correction       TEXT,
+    confidence       DECIMAL(5, 4),
+    created_at       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (memory_id, dedup_key)
 );
 
-CREATE INDEX IF NOT EXISTS idx_memory_evidence_memory_time
-    ON memory_evidence (memory_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_memory_event_memory_time
+    ON memory_event (memory_id, created_at);
 
-CREATE INDEX IF NOT EXISTS idx_memory_evidence_user_analysis
-    ON memory_evidence (user_id, analysis_id);
+CREATE INDEX IF NOT EXISTS idx_memory_event_user_analysis
+    ON memory_event (user_id, analysis_id);
+
+CREATE INDEX IF NOT EXISTS idx_memory_event_item
+    ON memory_event (analysis_item_id);
 
 CREATE TABLE IF NOT EXISTS practice_session
 (

@@ -37,6 +37,7 @@ import PracticePromptDialog from '@/components/conversation/PracticePromptDialog
 import MessageSquareShareIcon from '@/components/icons/MessageSquareShareIcon.vue'
 import SentenceAnalysisCard from '@/components/conversation/SentenceAnalysisCard.vue'
 import GrowthCardEvidenceDialog from '@/components/growth/GrowthCardEvidenceDialog.vue'
+import AnalysisMemoryInsightsCard from '@/components/memory/AnalysisMemoryInsightsCard.vue'
 import {useEphemeralAnalysisStore} from '@/stores/ephemeralAnalysis'
 import type {
   AnalysisItem,
@@ -45,15 +46,16 @@ import type {
   ErrorTypeDistribution,
 } from '@/types/conversation'
 import type {GrowthCard, GrowthCardEvidence} from '@/types/growthCard'
-import {displayTypeLabel, formatProcessingTime, resolvePerformanceScore, sortItemsByPriority,} from '@/utils/analysisDisplay'
+import {
+  displayTypeLabel,
+  formatProcessingTime,
+  resolvePerformanceScore,
+  sortItemsByPriority,
+} from '@/utils/analysisDisplay'
 import {formatListTime} from '@/utils/analysisListDisplay'
 import {growthCardTypeLabel} from '@/utils/growthCardLabels'
 import {getErrorMessage} from '@/utils/error'
-import {
-  mapActionCardsToGoals,
-  vocabFromChineseExpressions,
-  vocabFromGrowthCards,
-} from '@/utils/practicePrompt'
+import {mapActionCardsToGoals, vocabFromChineseExpressions, vocabFromGrowthCards,} from '@/utils/practicePrompt'
 
 const route = useRoute()
 const router = useRouter()
@@ -504,6 +506,12 @@ watch([analysisId, isEphemeral, isAdminView], loadDetail)
                 :analysis-items="sortedItems"
             />
           </section>
+
+          <AnalysisMemoryInsightsCard
+              v-if="!isEphemeral && !isAdminView && analysisId"
+              :analysis-id="analysisId"
+              :created-at="detail.createdAt"
+          />
 
           <details ref="sentencesFoldRef" class="sentences-fold raw-fold kk-glass kk-glass--panel">
             <summary>

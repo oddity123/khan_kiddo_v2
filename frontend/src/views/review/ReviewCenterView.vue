@@ -5,6 +5,7 @@ import {computed, onMounted, ref} from 'vue'
 import {useRouter} from 'vue-router'
 
 import ErrorTypePieChart from '@/components/conversation/ErrorTypePieChart.vue'
+import MemoryManagementPanel from '@/components/memory/MemoryManagementPanel.vue'
 import {fetchHomePage} from '@/api/home'
 import {useAuthStore} from '@/stores/auth'
 import type {ErrorTypeDistribution} from '@/types/conversation'
@@ -346,6 +347,7 @@ onMounted(() => {
       </div>
 
       <div class="dashboard-panels">
+        <MemoryManagementPanel/>
         <!-- 今日复习卡暂时下线，稍后恢复 -->
         <section class="dashboard-panel dashboard-panel--recent" aria-labelledby="recent-review-title">
           <template v-if="recentSentences.length">

@@ -37,7 +37,7 @@ public class MemoryPracticeService {
     private final PracticeSessionMapper sessionMapper;
     private final PracticeAttemptMapper attemptMapper;
     private final MemoryLifecycleService lifecycleService;
-    private final MemoryEvidenceService evidenceService;
+    private final MemoryEventService eventService;
     private final MemoryMasteryService masteryService;
     private final Clock clock;
 
@@ -154,13 +154,12 @@ public class MemoryPracticeService {
         } else {
             evidenceType = EvidenceType.PROMPTED_CORRECT;
         }
-        evidenceService.recordEvidence(
+        eventService.recordSignalEvent(
                 memory.getId(),
                 userId,
                 session.getAnalysisId(),
-                null,
                 evidenceType,
-                MemoryEvidenceService.buildAttemptDedupKey(sessionId, nextNo),
+                MemoryEventService.buildAttemptDedupKey(sessionId, nextNo),
                 request.getUserResponse(),
                 request.getExpectedResponse(),
                 null,

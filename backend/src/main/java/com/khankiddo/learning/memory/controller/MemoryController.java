@@ -1,21 +1,12 @@
 package com.khankiddo.learning.memory.controller;
 
-import com.khankiddo.learning.memory.dto.MemoryDetailResponse;
-import com.khankiddo.learning.memory.dto.MemoryItemResponse;
-import com.khankiddo.learning.memory.dto.MemoryListResponse;
-import com.khankiddo.learning.memory.dto.UpdateMemoryStatusRequest;
+import com.khankiddo.learning.memory.dto.*;
+import com.khankiddo.learning.memory.service.MemoryInsightService;
 import com.khankiddo.learning.memory.service.MemoryService;
 import com.khankiddo.learning.security.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -25,10 +16,16 @@ import java.util.List;
 public class MemoryController {
 
     private final MemoryService memoryService;
+    private final MemoryInsightService memoryInsightService;
 
     @GetMapping
     public MemoryListResponse list(@RequestParam(required = false) List<String> status) {
         return memoryService.listMemories(SecurityUtils.requireUserId(), status);
+    }
+
+    @GetMapping("/analysis-insights/{analysisId}")
+    public AnalysisMemoryInsightsResponse analysisInsights(@PathVariable String analysisId) {
+        return memoryInsightService.getAnalysisInsights(SecurityUtils.requireUserId(), analysisId);
     }
 
     @GetMapping("/{id}")

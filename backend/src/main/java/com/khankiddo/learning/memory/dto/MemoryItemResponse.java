@@ -16,10 +16,14 @@ public class MemoryItemResponse {
 
     private Long id;
     private String title;
+    private String triggerCue;
+    private String canonicalBad;
+    private String canonicalGood;
     private String memoryType;
     private String familyId;
     private String pointId;
     private String status;
+    private Long supersededBy;
     private Integer hitCount;
     private Integer recentHitCount;
     private Integer practicedCount;

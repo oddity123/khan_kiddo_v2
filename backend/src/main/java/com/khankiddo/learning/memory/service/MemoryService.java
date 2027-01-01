@@ -7,28 +7,24 @@ import com.khankiddo.learning.knowledge.PointDefinition;
 import com.khankiddo.learning.knowledge.PointDictionary;
 import com.khankiddo.learning.mapper.ConversationAnalysisItemMapper;
 import com.khankiddo.learning.mapper.ConversationAnalysisMapper;
-import com.khankiddo.learning.memory.domain.MemoryEvidence;
+import com.khankiddo.learning.memory.domain.MemoryEvent;
 import com.khankiddo.learning.memory.domain.PracticeAttempt;
 import com.khankiddo.learning.memory.domain.PracticeSession;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
-import com.khankiddo.learning.memory.dto.MemoryDetailResponse;
-import com.khankiddo.learning.memory.dto.MemoryEvidenceResponse;
-import com.khankiddo.learning.memory.dto.MemoryItemResponse;
-import com.khankiddo.learning.memory.dto.MemoryListResponse;
-import com.khankiddo.learning.memory.dto.PracticeAttemptResponse;
-import com.khankiddo.learning.memory.dto.PracticeSessionResponse;
+import com.khankiddo.learning.memory.dto.*;
 import com.khankiddo.learning.memory.enums.EvidenceType;
 import com.khankiddo.learning.memory.enums.MemoryStatus;
 import com.khankiddo.learning.memory.enums.MemoryType;
-import com.khankiddo.learning.memory.mapper.MemoryEvidenceMapper;
+import com.khankiddo.learning.memory.mapper.MemoryEventMapper;
 import com.khankiddo.learning.memory.mapper.PracticeAttemptMapper;
 import com.khankiddo.learning.memory.mapper.PracticeSessionMapper;
 import com.khankiddo.learning.memory.mapper.WeaknessMemoryMapper;
+import com.khankiddo.learning.memory.vector.LearnerMemoryVectorService;
 import com.khankiddo.learning.model.ConversationAnalysis;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -37,16 +33,11 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 /**
- * 薄弱点记忆核心服务：基于 (userId, pointId) 确定性聚合分析命中，管理查询/状态修改/级联清理。
+ * 薄弱点记忆核心服务：管理查询、状态修改、级联清理与向量同步；
+ * 分析命中默认由 {@code MemoryConsolidationService} 通过写时语义归并写入（此处保留确定性回退入口）。
  */
 @Slf4j
 @Service
@@ -57,18 +48,22 @@ public class MemoryService {
 
     private final WeaknessMemoryProperties properties;
     private final WeaknessMemoryMapper memoryMapper;
-    private final MemoryEvidenceMapper evidenceMapper;
+    private final MemoryEventMapper eventMapper;
     private final PracticeSessionMapper sessionMapper;
     private final PracticeAttemptMapper attemptMapper;
     private final ConversationAnalysisMapper analysisMapper;
     private final ConversationAnalysisItemMapper itemMapper;
     private final PointDictionary pointDictionary;
-    private final MemoryEvidenceService evidenceService;
+    private final MemoryEventService eventService;
     private final MemoryLifecycleService lifecycleService;
     private final MemoryMasteryService masteryService;
     private final MemoryPriorityService priorityService;
+    private final ObjectProvider<LearnerMemoryVectorService> vectorServiceProvider;
     private final Clock clock;
 
+    /**
+     * 确定性兜底入口（如归并关闭或老账号冷启动）：按 pointId 查找最新记忆或新建，仅写入 HIT 指针事件。
+     */
     @Transactional
     public List<Long> recordAnalysisHits(Long userId, String analysisId) {
         if (!properties.isEnabled() || userId == null || !StringUtils.hasText(analysisId)) {
@@ -94,28 +89,16 @@ public class MemoryService {
 
         Set<Long> affectedIds = new LinkedHashSet<>();
         for (ConversationAnalysisItem item : items) {
-            if (item == null || !StringUtils.hasText(item.getPointId())) {
+            if (item == null || item.getId() == null || !StringUtils.hasText(item.getPointId())) {
                 continue;
             }
             PointDefinition point = pointDictionary.pointsById().get(item.getPointId().trim());
             if (point == null || point.channel() == PointChannel.CHINESE || !point.isMemoryTrackable()) {
                 continue;
             }
-            WeaknessMemory memory = findOrCreateMemory(userId, point, analysisTime);
-            String dedupKey = MemoryEvidenceService.buildHitDedupKey(
-                    normalizedAnalysisId, item.getSentenceId(), item.getOriginalSentence());
-            String sentenceId = item.getSentenceId() == null ? null : String.valueOf(item.getSentenceId());
-            boolean inserted = evidenceService.recordEvidence(
-                    memory.getId(),
-                    userId,
-                    normalizedAnalysisId,
-                    sentenceId,
-                    EvidenceType.HIT,
-                    dedupKey,
-                    item.getOriginalSentence(),
-                    item.getSuggestion(),
-                    null,
-                    analysisTime);
+            WeaknessMemory memory = findLatestOrCreateMemory(userId, point, item, analysisTime);
+            boolean inserted = eventService.recordHitPointer(
+                    memory.getId(), userId, normalizedAnalysisId, item.getId(), analysisTime);
             if (inserted) {
                 affectedIds.add(memory.getId());
             }
@@ -123,12 +106,13 @@ public class MemoryService {
 
         for (Long memoryId : affectedIds) {
             refreshHitMetricsAndLifecycle(userId, memoryId, now);
+            syncVector(userId, memoryId);
         }
         return new ArrayList<>(affectedIds);
     }
 
     /**
-     * 为兜底推荐路径按 (userId, pointId) 幂等创建或获取薄弱点记忆（跳过中文通道、不可追踪及未收录点）。
+     * 为兜底推荐路径按 (userId, pointId) 获取最新或创建薄弱点记忆（跳过中文通道、不可追踪及未收录点）。
      */
     @Transactional
     public Optional<WeaknessMemory> ensureMemoryForPoint(Long userId, String pointId) {
@@ -139,7 +123,7 @@ public class MemoryService {
         if (point == null || point.channel() == PointChannel.CHINESE || !point.isMemoryTrackable()) {
             return Optional.empty();
         }
-        return Optional.of(findOrCreateMemory(userId, point, LocalDateTime.now(clock)));
+        return Optional.of(findLatestOrCreateMemory(userId, point, null, LocalDateTime.now(clock)));
     }
 
     @Transactional
@@ -148,7 +132,7 @@ public class MemoryService {
             return;
         }
         String normalizedAnalysisId = analysisId.trim();
-        Set<Long> affectedIds = new LinkedHashSet<>(evidenceService.deleteByAnalysis(userId, normalizedAnalysisId));
+        Set<Long> affectedIds = new LinkedHashSet<>(eventService.deleteByAnalysis(userId, normalizedAnalysisId));
 
         List<Long> sessionIds = sessionMapper.findIdsByUserIdAndAnalysisId(userId, normalizedAnalysisId);
         List<Long> sessionMemoryIds = sessionMapper.findDistinctMemoryIdsByUserIdAndAnalysisId(
@@ -187,6 +171,10 @@ public class MemoryService {
         List<MemoryItemResponse> items = new ArrayList<>();
         if (!CollectionUtils.isEmpty(filtered)) {
             for (WeaknessMemory memory : filtered) {
+                if (CollectionUtils.isEmpty(statusFilter)
+                        && MemoryStatus.SUPERSEDED.name().equals(memory.getStatus())) {
+                    continue;
+                }
                 items.add(toItemResponse(memory, now, poolSize));
             }
         }
@@ -199,17 +187,18 @@ public class MemoryService {
     public MemoryDetailResponse getMemoryDetail(Long userId, Long memoryId) {
         WeaknessMemory memory = requireOwnedMemory(userId, memoryId);
         LocalDateTime now = LocalDateTime.now(clock);
-        List<MemoryEvidence> evidences = evidenceMapper.findByMemoryId(memoryId, DETAIL_EVIDENCE_LIMIT);
+        List<MemoryEvent> events = eventMapper.findByMemoryId(memoryId, DETAIL_EVIDENCE_LIMIT);
         List<PracticeSession> sessions = sessionMapper.findByMemoryId(memoryId);
 
         List<MemoryEvidenceResponse> evidenceDtos = new ArrayList<>();
-        if (!CollectionUtils.isEmpty(evidences)) {
-            for (MemoryEvidence ev : evidences) {
+        if (!CollectionUtils.isEmpty(events)) {
+            for (MemoryEvent ev : events) {
                 evidenceDtos.add(MemoryEvidenceResponse.builder()
                         .id(ev.getId())
                         .analysisId(ev.getAnalysisId())
+                        .analysisItemId(ev.getAnalysisItemId())
                         .sentenceId(ev.getSentenceId())
-                        .evidenceType(ev.getEvidenceType())
+                        .evidenceType(ev.getEventType())
                         .originalText(ev.getOriginalText())
                         .correctedText(ev.getCorrectedText())
                         .confidence(ev.getConfidence())
@@ -245,6 +234,7 @@ public class MemoryService {
         LocalDateTime now = LocalDateTime.now(clock);
         lifecycleService.applyManualStatus(memory, target, now);
         memoryMapper.updateMetricsAndStatus(memory);
+        syncVector(memory);
         return toItemResponse(memory, now, 1);
     }
 
@@ -253,8 +243,9 @@ public class MemoryService {
         requireOwnedMemory(userId, memoryId);
         attemptMapper.deleteByMemoryId(memoryId);
         sessionMapper.deleteByMemoryId(memoryId);
-        evidenceMapper.deleteByMemoryId(memoryId);
+        eventMapper.deleteByMemoryId(memoryId);
         memoryMapper.deleteByIdAndUserId(memoryId, userId);
+        removeVector(memoryId);
     }
 
     public WeaknessMemory requireOwnedMemory(Long userId, Long memoryId) {
@@ -268,14 +259,24 @@ public class MemoryService {
     public MemoryItemResponse toItemResponse(WeaknessMemory memory, LocalDateTime now, int poolSize) {
         boolean cooling = priorityService.isCoolingDown(memory, now);
         double priority = priorityService.computePriorityScore(memory, now, cooling, Math.max(1, poolSize));
-        Optional<MemoryEvidence> latestOpt = evidenceService.findLatestHitOrEvidence(memory.getId());
+        String latestOriginal = memory.getCanonicalBad();
+        String latestCorrected = memory.getCanonicalGood();
+        if (!StringUtils.hasText(latestOriginal)) {
+            Optional<MemoryEvent> latestOpt = eventService.findLatestHitOrEvent(memory.getId());
+            latestOriginal = latestOpt.map(MemoryEvent::getOriginalText).orElse(null);
+            latestCorrected = latestOpt.map(MemoryEvent::getCorrectedText).orElse(null);
+        }
         return MemoryItemResponse.builder()
                 .id(memory.getId())
                 .title(memory.getTitle())
+                .triggerCue(memory.getTriggerCue())
+                .canonicalBad(memory.getCanonicalBad())
+                .canonicalGood(memory.getCanonicalGood())
                 .memoryType(memory.getMemoryType())
                 .familyId(memory.getFamilyId())
                 .pointId(memory.getPointId())
                 .status(memory.getStatus())
+                .supersededBy(memory.getSupersededBy())
                 .hitCount(memory.getHitCount())
                 .recentHitCount(memory.getRecentHitCount())
                 .practicedCount(memory.getPracticedCount())
@@ -287,8 +288,8 @@ public class MemoryService {
                 .lastSeenAt(memory.getLastSeenAt())
                 .lastPracticedAt(memory.getLastPracticedAt())
                 .nextReviewAt(memory.getNextReviewAt())
-                .latestEvidenceOriginal(latestOpt.map(MemoryEvidence::getOriginalText).orElse(null))
-                .latestEvidenceCorrected(latestOpt.map(MemoryEvidence::getCorrectedText).orElse(null))
+                .latestEvidenceOriginal(latestOriginal)
+                .latestEvidenceCorrected(latestCorrected)
                 .build();
     }
 
@@ -329,9 +330,13 @@ public class MemoryService {
                 .build();
     }
 
-    private WeaknessMemory findOrCreateMemory(Long userId, PointDefinition point, LocalDateTime seenAt) {
+    private WeaknessMemory findLatestOrCreateMemory(
+            Long userId,
+            PointDefinition point,
+            ConversationAnalysisItem sampleItem,
+            LocalDateTime seenAt) {
         String pointId = point.pointId().trim();
-        Optional<WeaknessMemory> existing = memoryMapper.findByUserIdAndPointId(userId, pointId);
+        Optional<WeaknessMemory> existing = memoryMapper.findLatestByUserIdAndPointId(userId, pointId);
         if (existing.isPresent()) {
             return existing.get();
         }
@@ -339,6 +344,8 @@ public class MemoryService {
         WeaknessMemory created = WeaknessMemory.builder()
                 .userId(userId)
                 .title(title)
+                .canonicalBad(sampleItem != null ? sampleItem.getOriginalSentence() : null)
+                .canonicalGood(sampleItem != null ? sampleItem.getSuggestion() : null)
                 .memoryType(MemoryType.fromChannel(point.channel()).name())
                 .familyId(point.familyId().trim())
                 .pointId(pointId)
@@ -352,13 +359,8 @@ public class MemoryService {
                 .firstSeenAt(seenAt)
                 .lastSeenAt(seenAt)
                 .build();
-        try {
-            memoryMapper.insert(created);
-            return created;
-        } catch (DataIntegrityViolationException ex) {
-            return memoryMapper.findByUserIdAndPointId(userId, pointId)
-                    .orElseThrow(() -> ex);
-        }
+        memoryMapper.insert(created);
+        return created;
     }
 
     private void refreshHitMetricsAndLifecycle(Long userId, Long memoryId, LocalDateTime now) {
@@ -367,10 +369,10 @@ public class MemoryService {
             return;
         }
         WeaknessMemory memory = memoryOpt.get();
-        int totalHits = evidenceMapper.countByMemoryIdAndType(memoryId, EvidenceType.HIT.name());
+        int totalHits = eventMapper.countByMemoryIdAndType(memoryId, EvidenceType.HIT.name());
         LocalDateTime cutoff = now.minusDays(Math.max(1, properties.getRecentWindowDays()));
-        int recentHits = evidenceMapper.countByMemoryIdAndTypeSince(memoryId, EvidenceType.HIT.name(), cutoff);
-        LocalDateTime latestSeen = evidenceMapper
+        int recentHits = eventMapper.countByMemoryIdAndTypeSince(memoryId, EvidenceType.HIT.name(), cutoff);
+        LocalDateTime latestSeen = eventMapper
                 .findLatestCreatedAtByMemoryIdAndType(memoryId, EvidenceType.HIT.name())
                 .orElse(memory.getLastSeenAt() != null ? memory.getLastSeenAt() : now);
 
@@ -393,18 +395,19 @@ public class MemoryService {
         if (memoryOpt.isEmpty()) {
             return;
         }
-        long remainingEvidences = evidenceMapper.countByMemoryId(memoryId);
+        long remainingEvents = eventMapper.countByMemoryId(memoryId);
         long remainingSessions = sessionMapper.countByMemoryId(memoryId);
-        if (remainingEvidences == 0 && remainingSessions == 0) {
+        if (remainingEvents == 0 && remainingSessions == 0) {
             memoryMapper.deleteByIdAndUserId(memoryId, userId);
+            removeVector(memoryId);
             return;
         }
 
         WeaknessMemory memory = memoryOpt.get();
-        int totalHits = evidenceMapper.countByMemoryIdAndType(memoryId, EvidenceType.HIT.name());
+        int totalHits = eventMapper.countByMemoryIdAndType(memoryId, EvidenceType.HIT.name());
         LocalDateTime cutoff = now.minusDays(Math.max(1, properties.getRecentWindowDays()));
-        int recentHits = evidenceMapper.countByMemoryIdAndTypeSince(memoryId, EvidenceType.HIT.name(), cutoff);
-        LocalDateTime latestSeen = evidenceMapper
+        int recentHits = eventMapper.countByMemoryIdAndTypeSince(memoryId, EvidenceType.HIT.name(), cutoff);
+        LocalDateTime latestSeen = eventMapper
                 .findLatestCreatedAtByMemoryIdAndType(memoryId, EvidenceType.HIT.name())
                 .orElse(memory.getFirstSeenAt() != null ? memory.getFirstSeenAt() : now);
 
@@ -419,6 +422,29 @@ public class MemoryService {
         }
         memoryMapper.updateMetricsAndStatus(memory);
         masteryService.recalculateAndSave(memory, now);
+        syncVector(memory);
+    }
+
+    private void syncVector(Long userId, Long memoryId) {
+        memoryMapper.findByIdAndUserId(memoryId, userId).ifPresent(this::syncVector);
+    }
+
+    private void syncVector(WeaknessMemory memory) {
+        LearnerMemoryVectorService vectorService = vectorServiceProvider != null
+                ? vectorServiceProvider.getIfAvailable()
+                : null;
+        if (vectorService != null) {
+            vectorService.syncAfterChange(memory);
+        }
+    }
+
+    private void removeVector(Long memoryId) {
+        LearnerMemoryVectorService vectorService = vectorServiceProvider != null
+                ? vectorServiceProvider.getIfAvailable()
+                : null;
+        if (vectorService != null) {
+            vectorService.remove(memoryId);
+        }
     }
 
     private static List<String> normalizeStatuses(List<String> rawStatuses) {

@@ -1,13 +1,13 @@
 package com.khankiddo.learning.memory.service;
 
 import com.khankiddo.learning.config.WeaknessMemoryProperties;
-import com.khankiddo.learning.memory.domain.MemoryEvidence;
+import com.khankiddo.learning.memory.domain.MemoryEvent;
 import com.khankiddo.learning.memory.domain.PracticeAttempt;
 import com.khankiddo.learning.memory.domain.PracticeSession;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.memory.enums.EvidenceType;
 import com.khankiddo.learning.memory.enums.MemoryType;
-import com.khankiddo.learning.memory.mapper.MemoryEvidenceMapper;
+import com.khankiddo.learning.memory.mapper.MemoryEventMapper;
 import com.khankiddo.learning.memory.mapper.PracticeAttemptMapper;
 import com.khankiddo.learning.memory.mapper.PracticeSessionMapper;
 import com.khankiddo.learning.memory.mapper.WeaknessMemoryMapper;
@@ -20,11 +20,7 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 /**
  * 掌握程度计算引擎：汇总练习表现 P、独立表达 I 与真实语境迁移 T，推进 MASTERED 判定。
@@ -36,7 +32,7 @@ public class MemoryMasteryService {
 
     private final WeaknessMemoryProperties properties;
     private final WeaknessMemoryMapper memoryMapper;
-    private final MemoryEvidenceMapper evidenceMapper;
+    private final MemoryEventMapper eventMapper;
     private final PracticeSessionMapper sessionMapper;
     private final PracticeAttemptMapper attemptMapper;
     private final MemoryLifecycleService lifecycleService;
@@ -48,7 +44,7 @@ public class MemoryMasteryService {
         }
         List<PracticeSession> sessions = orEmpty(sessionMapper.findByMemoryId(memory.getId()));
         List<PracticeAttempt> attempts = orEmpty(attemptMapper.findByMemoryId(memory.getId()));
-        List<MemoryEvidence> evidences = orEmpty(evidenceMapper.findByMemoryId(memory.getId(), null));
+        List<MemoryEvent> events = orEmpty(eventMapper.findByMemoryId(memory.getId(), null));
 
         Set<String> sessionAnalysisIds = new HashSet<>();
         for (PracticeSession session : sessions) {
@@ -57,22 +53,22 @@ public class MemoryMasteryService {
             }
         }
 
-        List<MemoryEvidence> freeChatPositives = new ArrayList<>();
-        List<MemoryEvidence> hits = new ArrayList<>();
-        List<MemoryEvidence> transfers = new ArrayList<>();
-        for (MemoryEvidence evidence : evidences) {
-            String type = evidence.getEvidenceType();
+        List<MemoryEvent> freeChatPositives = new ArrayList<>();
+        List<MemoryEvent> hits = new ArrayList<>();
+        List<MemoryEvent> transfers = new ArrayList<>();
+        for (MemoryEvent event : events) {
+            String type = event.getEventType();
             if (EvidenceType.HIT.name().equals(type)) {
-                hits.add(evidence);
+                hits.add(event);
                 continue;
             }
             if (EvidenceType.TRANSFER_SUCCESS.name().equals(type)) {
-                transfers.add(evidence);
+                transfers.add(event);
             }
             if ((EvidenceType.TRANSFER_SUCCESS.name().equals(type)
                     || EvidenceType.PROMPTED_CORRECT.name().equals(type))
-                    && isFreeChatEvidence(evidence, sessionAnalysisIds)) {
-                freeChatPositives.add(evidence);
+                    && isFreeChatEvent(event, sessionAnalysisIds)) {
+                freeChatPositives.add(event);
             }
         }
 
@@ -106,12 +102,12 @@ public class MemoryMasteryService {
         return memory;
     }
 
-    private static boolean isFreeChatEvidence(MemoryEvidence evidence, Set<String> sessionAnalysisIds) {
-        if (StringUtils.hasText(evidence.getDedupKey()) && evidence.getDedupKey().startsWith("ATTEMPT:")) {
+    private static boolean isFreeChatEvent(MemoryEvent event, Set<String> sessionAnalysisIds) {
+        if (StringUtils.hasText(event.getDedupKey()) && event.getDedupKey().startsWith("ATTEMPT:")) {
             return false;
         }
-        return !StringUtils.hasText(evidence.getAnalysisId())
-                || !sessionAnalysisIds.contains(evidence.getAnalysisId().trim());
+        return !StringUtils.hasText(event.getAnalysisId())
+                || !sessionAnalysisIds.contains(event.getAnalysisId().trim());
     }
 
     private static double computePracticeScore(List<PracticeAttempt> attempts) {
@@ -130,7 +126,7 @@ public class MemoryMasteryService {
 
     private static double computeIndependentScore(
             List<PracticeAttempt> attempts,
-            List<MemoryEvidence> freeChatPositives) {
+            List<MemoryEvent> freeChatPositives) {
         int total = attempts.size() + freeChatPositives.size();
         if (total == 0) {
             return 0.0;
@@ -143,8 +139,8 @@ public class MemoryMasteryService {
                 independentCount++;
             }
         }
-        for (MemoryEvidence evidence : freeChatPositives) {
-            if (EvidenceType.TRANSFER_SUCCESS.name().equals(evidence.getEvidenceType())) {
+        for (MemoryEvent event : freeChatPositives) {
+            if (EvidenceType.TRANSFER_SUCCESS.name().equals(event.getEventType())) {
                 independentCount++;
             }
         }
@@ -152,8 +148,8 @@ public class MemoryMasteryService {
     }
 
     private double computeTransferScore(
-            List<MemoryEvidence> hits,
-            List<MemoryEvidence> transfers,
+            List<MemoryEvent> hits,
+            List<MemoryEvent> transfers,
             LocalDateTime now) {
         LocalDateTime cutoff = now.minusDays(Math.max(1, properties.getRecentWindowDays()));
         long recentTransfers = transfers.stream()
@@ -172,8 +168,8 @@ public class MemoryMasteryService {
 
     private static int computeConsecutiveCorrect(
             List<PracticeAttempt> attempts,
-            List<MemoryEvidence> hits,
-            List<MemoryEvidence> freeChatPositives) {
+            List<MemoryEvent> hits,
+            List<MemoryEvent> freeChatPositives) {
         List<OutcomeEvent> timeline = new ArrayList<>();
         for (PracticeAttempt attempt : attempts) {
             timeline.add(new OutcomeEvent(
@@ -181,13 +177,13 @@ public class MemoryMasteryService {
                     attempt.getId() == null ? 0L : attempt.getId(),
                     Boolean.TRUE.equals(attempt.getIsCorrect())));
         }
-        for (MemoryEvidence hit : hits) {
+        for (MemoryEvent hit : hits) {
             timeline.add(new OutcomeEvent(
                     hit.getCreatedAt(),
                     hit.getId() == null ? 0L : hit.getId(),
                     false));
         }
-        for (MemoryEvidence positive : freeChatPositives) {
+        for (MemoryEvent positive : freeChatPositives) {
             timeline.add(new OutcomeEvent(
                     positive.getCreatedAt(),
                     positive.getId() == null ? 0L : positive.getId(),
@@ -211,8 +207,8 @@ public class MemoryMasteryService {
             WeaknessMemory memory,
             List<PracticeAttempt> attempts,
             List<PracticeSession> sessions,
-            List<MemoryEvidence> freeChatPositives,
-            List<MemoryEvidence> transfers,
+            List<MemoryEvent> freeChatPositives,
+            List<MemoryEvent> transfers,
             int correctCount,
             int consecutiveCorrect) {
         int totalPractices = attempts.size() + freeChatPositives.size();
@@ -252,7 +248,7 @@ public class MemoryMasteryService {
             }
         }
         long independentFreeChat = freeChatPositives.stream()
-                .filter(e -> EvidenceType.TRANSFER_SUCCESS.name().equals(e.getEvidenceType()))
+                .filter(e -> EvidenceType.TRANSFER_SUCCESS.name().equals(e.getEventType()))
                 .count();
         if (independentCorrect + independentFreeChat < 1) {
             return false;

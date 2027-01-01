@@ -4,7 +4,6 @@ import com.khankiddo.learning.config.WeaknessMemoryProperties;
 import com.khankiddo.learning.dto.conversation.ActionCardDto;
 import com.khankiddo.learning.dto.conversation.PracticePromptRequest;
 import com.khankiddo.learning.dto.conversation.PracticePromptResponse;
-import com.khankiddo.learning.dto.dailypractice.DailyPracticeMarkPracticedRequest;
 import com.khankiddo.learning.dto.dailypractice.DailyPracticeRecommendRequest;
 import com.khankiddo.learning.dto.dailypractice.DailyPracticeRecommendResponse;
 import com.khankiddo.learning.growth.GrowthCardAnalysisSupport;
@@ -13,12 +12,12 @@ import com.khankiddo.learning.knowledge.HabitCardScorer;
 import com.khankiddo.learning.knowledge.PointDictionary;
 import com.khankiddo.learning.mapper.ConversationAnalysisItemMapper;
 import com.khankiddo.learning.mapper.ConversationAnalysisMapper;
-import com.khankiddo.learning.memory.domain.MemoryEvidence;
+import com.khankiddo.learning.memory.domain.MemoryEvent;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.memory.enums.MemoryStatus;
 import com.khankiddo.learning.memory.enums.MemoryType;
 import com.khankiddo.learning.memory.mapper.WeaknessMemoryMapper;
-import com.khankiddo.learning.memory.service.MemoryEvidenceService;
+import com.khankiddo.learning.memory.service.MemoryEventService;
 import com.khankiddo.learning.memory.service.MemoryPracticeService;
 import com.khankiddo.learning.memory.service.MemoryPriorityService;
 import com.khankiddo.learning.memory.service.MemoryService;
@@ -34,24 +33,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.*;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class DailyPracticeServiceTest {
@@ -71,7 +59,7 @@ class DailyPracticeServiceTest {
     @Mock
     private MemoryService memoryService;
     @Mock
-    private MemoryEvidenceService evidenceService;
+    private MemoryEventService eventService;
     @Mock
     private MemoryPracticeService practiceService;
 
@@ -100,7 +88,7 @@ class DailyPracticeServiceTest {
                 practicePromptService,
                 memoryService,
                 priorityService,
-                evidenceService,
+                eventService,
                 practiceService,
                 fixedClock);
     }
@@ -139,7 +127,7 @@ class DailyPracticeServiceTest {
         when(memoryMapper.countAllByUserId(9L)).thenReturn(2L);
         when(memoryMapper.findByUserId(eq(9L), any())).thenReturn(List.of(cooling, ready));
         when(growthCardStore.listDue(eq(9L), any(LocalDate.class))).thenReturn(List.of());
-        when(evidenceService.findDistinctHitOrEvidence(anyLong(), any())).thenReturn(Optional.empty());
+        when(eventService.findDistinctHitOrEvent(anyLong(), any())).thenReturn(Optional.empty());
         when(itemMapper.findErrorExamplesByUserId(eq(9L), any(), any(), anyInt(), any()))
                 .thenReturn(List.of());
         when(practicePromptService.assemble(any())).thenReturn(
@@ -169,8 +157,8 @@ class DailyPracticeServiceTest {
         when(memoryMapper.countAllByUserId(1L)).thenReturn(2L);
         when(memoryMapper.findByUserId(eq(1L), any())).thenReturn(List.of(first, second));
         when(growthCardStore.listDue(eq(1L), any(LocalDate.class))).thenReturn(List.of());
-        when(evidenceService.findDistinctHitOrEvidence(eq(2L), any())).thenReturn(Optional.of(
-                MemoryEvidence.builder().originalText("orig").correctedText("corr").build()));
+        when(eventService.findDistinctHitOrEvent(eq(2L), any())).thenReturn(Optional.of(
+                MemoryEvent.builder().originalText("orig").correctedText("corr").build()));
         when(practicePromptService.assemble(any())).thenReturn(
                 PracticePromptResponse.builder().prompt("PROMPT").build());
 
@@ -224,7 +212,7 @@ class DailyPracticeServiceTest {
         when(memoryMapper.countAllByUserId(9L)).thenReturn(3L);
         when(memoryMapper.findByUserId(eq(9L), any())).thenReturn(List.of(fluencyHigh, fluencyLow, grammar));
         when(growthCardStore.listDue(eq(9L), any(LocalDate.class))).thenReturn(List.of());
-        when(evidenceService.findDistinctHitOrEvidence(anyLong(), any())).thenReturn(Optional.empty());
+        when(eventService.findDistinctHitOrEvent(anyLong(), any())).thenReturn(Optional.empty());
         when(itemMapper.findErrorExamplesByUserId(eq(9L), any(), any(), anyInt(), any()))
                 .thenReturn(List.of());
         when(practicePromptService.assemble(any())).thenReturn(
@@ -250,7 +238,7 @@ class DailyPracticeServiceTest {
                         .familyId("FAM_TENSE").pointId("PAST_SIMPLE_DONE")
                         .hitCount(2).recentHitCount(2).masteryLevel(BigDecimal.ZERO)
                         .lastSeenAt(seen).status(MemoryStatus.ACTIVE.name()).build()));
-        when(evidenceService.findDistinctHitOrEvidence(eq(1L), any())).thenReturn(Optional.empty());
+        when(eventService.findDistinctHitOrEvent(eq(1L), any())).thenReturn(Optional.empty());
         when(itemMapper.findErrorExamplesByUserId(eq(1L), any(), any(), anyInt(), any()))
                 .thenReturn(List.of());
         when(growthCardStore.listDue(eq(1L), any(LocalDate.class))).thenReturn(List.of(
@@ -288,18 +276,18 @@ class DailyPracticeServiceTest {
         when(memoryMapper.countAllByUserId(5L)).thenReturn(2L);
         when(memoryMapper.findByUserId(eq(5L), any())).thenReturn(List.of(g1, g2));
         when(growthCardStore.listDue(eq(5L), any(LocalDate.class))).thenReturn(List.of());
-        when(evidenceService.findDistinctHitOrEvidence(eq(1L), any())).thenReturn(Optional.of(
-                MemoryEvidence.builder().originalText("Shared Error Sentence.").correctedText("Fix 1").build()));
-        when(evidenceService.findDistinctHitOrEvidence(eq(2L), any())).thenAnswer(inv -> {
+        when(eventService.findDistinctHitOrEvent(eq(1L), any())).thenReturn(Optional.of(
+                MemoryEvent.builder().originalText("Shared Error Sentence.").correctedText("Fix 1").build()));
+        when(eventService.findDistinctHitOrEvent(eq(2L), any())).thenAnswer(inv -> {
             @SuppressWarnings("unchecked")
             java.util.Set<String> used = inv.getArgument(1, java.util.Set.class);
             if (used.contains("shared error sentence.")) {
-                return Optional.of(MemoryEvidence.builder()
+                return Optional.of(MemoryEvent.builder()
                         .originalText("Distinct Older Sentence.")
                         .correctedText("Fix 2")
                         .build());
             }
-            return Optional.of(MemoryEvidence.builder()
+            return Optional.of(MemoryEvent.builder()
                     .originalText("Shared Error Sentence.")
                     .correctedText("Fix 1")
                     .build());

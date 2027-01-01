@@ -386,7 +386,7 @@
       "titleZh": "动词/名词有固定搭配，不能按中文直译拼",
       "scoreProfile": "COLLOCATION",
       "modelSelectable": true,
-      "memoryTrackable": false,
+      "memoryTrackable": true,
       "expressionCardEligible": true
     },
     {

@@ -24,6 +24,15 @@ public class McpProperties {
     private List<String> oauthAllowedRedirectUriPrefixes = List.of(
             "https://chatgpt.com/",
             "https://chat.openai.com/",
+            "https://oauth-redirect.googleusercontent.com/r/",
+            "https://oauth-redirect-sandbox.googleusercontent.com/r/",
+            "https://claude.ai/api/mcp/auth_callback",
+            "https://claude.com/api/mcp/auth_callback",
+            "https://www.cursor.com/agents/mcp/oauth/callback",
+            "https://www.doubao.com/",
+            "https://doubao.com/",
+            "https://www.coze.cn/",
+            "https://www.coze.com/",
             "http://localhost:",
             "http://127.0.0.1:"
     );

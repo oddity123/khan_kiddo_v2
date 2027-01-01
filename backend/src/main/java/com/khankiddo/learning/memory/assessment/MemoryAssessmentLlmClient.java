@@ -88,10 +88,17 @@ public class MemoryAssessmentLlmClient {
         sb.append("## 待评估目标薄弱点列表\n");
         for (AssessmentTarget target : context.targets()) {
             WeaknessMemory memory = target.memory();
-            sb.append("- targetPointId=").append(memory.getPointId())
-                    .append(" | type=").append(memory.getMemoryType())
-                    .append(" | title=").append(memory.getTitle())
-                    .append(" | hasActivePracticeSession=").append(target.hasActiveSession())
+            sb.append("- targetMemoryId=").append(memory.getId())
+                    .append(" | pointId=").append(nullToEmpty(memory.getPointId()))
+                    .append(" | type=").append(nullToEmpty(memory.getMemoryType()))
+                    .append(" | title=").append(nullToEmpty(memory.getTitle()));
+            if (StringUtils.hasText(memory.getTriggerCue())) {
+                sb.append(" | triggerCue=").append(memory.getTriggerCue());
+            }
+            if (StringUtils.hasText(memory.getCanonicalBad())) {
+                sb.append(" | canonicalBad=").append(memory.getCanonicalBad());
+            }
+            sb.append(" | hasActivePracticeSession=").append(target.hasActiveSession())
                     .append('\n');
             if (!CollectionUtils.isEmpty(target.stage2Errors())) {
                 sb.append("  Stage2 已检出同点错句：\n");

@@ -22,9 +22,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -175,6 +173,14 @@ class McpOAuthControllerTest {
                         .param("code_challenge_method", "S256"))
                 .andExpect(status().isBadRequest());
 
+        mockMvc.perform(get("/api/mcp/oauth/authorize")
+                        .param("response_type", "code")
+                        .param("client_id", CLIENT_ID)
+                        .param("redirect_uri", "https://oauth-redirect.googleusercontent.com.evil.example/r/abc")
+                        .param("code_challenge", challenge)
+                        .param("code_challenge_method", "S256"))
+                .andExpect(status().isBadRequest());
+
         String csrf = fetchCsrfToken(challenge, "s1");
         MvcResult authRes = mockMvc.perform(post("/api/mcp/oauth/authorize")
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -201,6 +207,34 @@ class McpOAuthControllerTest {
                         .param("code_verifier", "completely-wrong-verifier-value"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("invalid_grant"));
+    }
+
+    @Test
+    void allowsConfiguredAiClientRedirectUris() throws Exception {
+        String verifier = ExtensionConnectTokenSupport.newCodeVerifier();
+        String challenge = ExtensionConnectTokenSupport.pkceS256Challenge(verifier);
+        String[] allowedUris = {
+                "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-f7519ce01848949bcabb2a6c",
+                "https://oauth-redirect-sandbox.googleusercontent.com/r/custom-mcp-sandbox",
+                "https://claude.ai/api/mcp/auth_callback",
+                "https://claude.com/api/mcp/auth_callback",
+                "https://www.cursor.com/agents/mcp/oauth/callback",
+                "https://www.doubao.com/mcp/oauth/callback",
+                "https://doubao.com/mcp/oauth/callback",
+                "https://www.coze.cn/api/mcp/oauth/callback",
+                "http://127.0.0.1:47834/oauth/callback"
+        };
+        for (String uri : allowedUris) {
+            mockMvc.perform(get("/api/mcp/oauth/authorize")
+                            .param("response_type", "code")
+                            .param("client_id", CLIENT_ID)
+                            .param("redirect_uri", uri)
+                            .param("state", "s-multi")
+                            .param("code_challenge", challenge)
+                            .param("code_challenge_method", "S256")
+                            .param("scope", "mcp:access"))
+                    .andExpect(status().isOk());
+        }
     }
 
     private String fetchCsrfToken(String challenge, String state) throws Exception {

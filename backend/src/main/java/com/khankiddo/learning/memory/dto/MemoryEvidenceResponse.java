@@ -16,6 +16,7 @@ public class MemoryEvidenceResponse {
 
     private Long id;
     private String analysisId;
+    private Long analysisItemId;
     private String sentenceId;
     private String evidenceType;
     private String originalText;

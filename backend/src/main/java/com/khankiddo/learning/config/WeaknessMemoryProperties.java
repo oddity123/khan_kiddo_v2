@@ -21,6 +21,46 @@ public class WeaknessMemoryProperties {
     /** 是否在分析完成后触发单次 LLM 回检评估（Practice Assessment / Transfer）。 */
     private boolean assessmentEnabled = true;
 
+    /**
+     * 是否在分析完成后触发单次 LLM 语义微习惯归并（ADD/MERGE/UPDATE/NOOP）。
+     */
+    private boolean consolidationEnabled = true;
+
+    /**
+     * 活跃池（ACTIVE）条数上限，超限自动淘汰最低频最旧项为 ARCHIVED。
+     */
+    private int maxActiveMemories = 15;
+
+    /**
+     * 观察池（NEW）条数上限，超限自动淘汰最旧项为 ARCHIVED。
+     */
+    private int maxCandidateMemories = 20;
+
+    /**
+     * 单场送入归并 LLM 的错句上限。
+     */
+    private int consolidationMaxItemsPerAnalysis = 25;
+
+    /**
+     * 从 Qdrant grammar_errors 预查跨场相似错句上限。
+     */
+    private int consolidationCrossSessionExamples = 3;
+
+    /**
+     * 新微习惯向量集合名（与 grammar_errors 物理隔离）。
+     */
+    private String qdrantCollectionName = "learner_memories";
+
+    /**
+     * 微习惯语义召回条数上限。
+     */
+    private int vectorRetrievalMaxResults = 5;
+
+    /**
+     * 微习惯语义召回最低相似度分数。
+     */
+    private double vectorRetrievalMinScore = 0.50;
+
     /** NEW → ACTIVE 所需近期窗口内独立命中次数。 */
     private int confirmMinHits = 2;
 
@@ -74,7 +114,7 @@ public class WeaknessMemoryProperties {
     private int reviewIntervalMasteredDays = 14;
 
     /** 单次分析后回检评估最多覆盖的目标薄弱点数。 */
-    private int assessmentMaxTargets = 3;
+    private int assessmentMaxTargets = 8;
 
     /** 送入回检 LLM 的对话最大字符数。 */
     private int assessmentMaxTranscriptChars = 8000;

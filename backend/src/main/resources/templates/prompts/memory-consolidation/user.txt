@@ -1,0 +1,7 @@
+请将本场待归并错句整合进用户的口语微习惯长期记忆。遵守 system 契约。
+
+示例：
+- 已有记忆 `[id=7] title="spend + 时间后误接 to do" | pointId=NONFINITE_GERUND`；本场错句 `[itemId=42] original="Yesterday I spent two hours to fix this bug." | suggestion="Yesterday I spent two hours fixing this bug."` → `op="MERGE"`, `targetMemoryId=7`, `itemIds=[42]`, `anchorPointId="NONFINITE_GERUND"`, `canonicalBad="Yesterday I spent two hours to fix this bug."`, `canonicalGood="Yesterday I spent two hours fixing this bug."`
+- 无相似已有记忆；本场错句 `[itemId=51] original="We should discuss about the deadline tomorrow." | suggestion="We should discuss the deadline tomorrow."` → `op="ADD"`, `targetMemoryId=0`, `title="discuss 后习惯误加 about"`, `triggerCue="说到 discuss，直接接宾语不加 about"`, `itemIds=[51]`, `anchorPointId="PREP_FIXED"`
+
+{context}
