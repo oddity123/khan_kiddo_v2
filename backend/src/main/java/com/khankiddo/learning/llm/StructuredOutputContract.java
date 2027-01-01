@@ -15,6 +15,14 @@ public record StructuredOutputContract(
         String promptOnlyExtraRules,
         boolean respectGlobalStrictToggle) {
 
+    public static final StructuredOutputContract CONVERSATION_SEPARATION = new StructuredOutputContract(
+            "conversation-separation",
+            StructuredJsonResponseFormat.SEPARATION_SCHEMA_NAME,
+            SchemaLoader::getConversationSeparationSchema,
+            "键为 messages（数组）",
+            null,
+            true);
+
     public static final StructuredOutputContract GRAMMAR_ANALYSIS = new StructuredOutputContract(
             "grammar-analysis",
             StructuredJsonResponseFormat.GRAMMAR_ANALYSIS_SCHEMA_NAME,

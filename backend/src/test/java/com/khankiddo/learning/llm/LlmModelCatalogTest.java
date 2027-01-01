@@ -6,7 +6,9 @@ import com.khankiddo.learning.exception.BadRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -14,11 +16,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LlmModelCatalogTest {
 
+    private LlmModelProperties properties;
     private LlmModelCatalog catalog;
 
     @BeforeEach
     void setUp() {
-        LlmModelProperties properties = new LlmModelProperties();
+        properties = new LlmModelProperties();
         properties.setDefaultModelId("doubao-seed");
 
         LlmModelProperties.ModelConfig doubao = new LlmModelProperties.ModelConfig();
@@ -30,6 +33,14 @@ class LlmModelCatalogTest {
         doubao.setModelName("doubao-seed-1-8");
         doubao.setEnabled(true);
 
+        LlmModelProperties.ModelConfig fast = new LlmModelProperties.ModelConfig();
+        fast.setId("fast-model");
+        fast.setDisplayName("Fast Model");
+        fast.setProvider("qwen");
+        fast.setApiKey("fast-key");
+        fast.setModelName("qwen-turbo");
+        fast.setEnabled(true);
+
         LlmModelProperties.ModelConfig disabled = new LlmModelProperties.ModelConfig();
         disabled.setId("disabled-model");
         disabled.setDisplayName("Disabled");
@@ -38,7 +49,7 @@ class LlmModelCatalogTest {
         disabled.setModelName("m");
         disabled.setEnabled(false);
 
-        properties.setModels(List.of(doubao, disabled));
+        properties.setModels(List.of(doubao, fast, disabled));
         catalog = new LlmModelCatalog(properties);
     }
 
@@ -62,8 +73,36 @@ class LlmModelCatalogTest {
     @Test
     void listEnabled_excludesDisabledAndMarksDefault() {
         List<LlmModelOptionDto> options = catalog.listEnabled();
-        assertEquals(1, options.size());
+        assertEquals(2, options.size());
         assertEquals("doubao-seed", options.get(0).getId());
         assertTrue(options.get(0).isDefaultModel());
+    }
+
+    @Test
+    void resolveForTask_fallsBackToDefaultWhenUnmappedOrBlank() {
+        Map<String, String> taskModels = new LinkedHashMap<>();
+        taskModels.put(LlmTaskRoles.MEMORY_ASSESSMENT, "   ");
+        properties.setTaskModels(taskModels);
+
+        assertEquals("doubao-seed", catalog.resolveForTask(LlmTaskRoles.SEPARATION).getId());
+        assertEquals("doubao-seed", catalog.resolveForTask(LlmTaskRoles.MEMORY_ASSESSMENT).getId());
+    }
+
+    @Test
+    void resolveForTask_usesConfiguredTaskModel() {
+        properties.setTaskModels(Map.of(LlmTaskRoles.SEPARATION, "fast-model"));
+
+        ResolvedLlmModel model = catalog.resolveForTask(LlmTaskRoles.SEPARATION);
+        assertEquals("fast-model", model.getId());
+    }
+
+    @Test
+    void resolveForTask_rejectsDisabledOrUnknownModel() {
+        properties.setTaskModels(Map.of(
+                LlmTaskRoles.SEPARATION, "disabled-model",
+                LlmTaskRoles.MEMORY_CONSOLIDATION, "missing-model"));
+
+        assertThrows(BadRequestException.class, () -> catalog.resolveForTask(LlmTaskRoles.SEPARATION));
+        assertThrows(BadRequestException.class, () -> catalog.resolveForTask(LlmTaskRoles.MEMORY_CONSOLIDATION));
     }
 }

@@ -1,6 +1,7 @@
 package com.khankiddo.learning.memory.assessment;
 
 import com.khankiddo.learning.llm.LlmModelCatalog;
+import com.khankiddo.learning.llm.LlmTaskRoles;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
 import com.khankiddo.learning.llm.StructuredJsonResponseFormat;
 import com.khankiddo.learning.llm.StructuredLlmCall;
@@ -43,7 +44,7 @@ public class MemoryAssessmentLlmClient {
                 || !StringUtils.hasText(context.cleanedTranscript())) {
             return List.of();
         }
-        ResolvedLlmModel model = modelCatalog.resolveOrDefault(null);
+        ResolvedLlmModel model = modelCatalog.resolveForTask(LlmTaskRoles.MEMORY_ASSESSMENT);
         try {
             String userPrompt = promptLoader.fillTemplate(
                     promptLoader.getMemoryAssessmentTemplate(),

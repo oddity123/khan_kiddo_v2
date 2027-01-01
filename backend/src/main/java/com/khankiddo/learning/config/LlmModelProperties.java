@@ -29,6 +29,12 @@ public class LlmModelProperties {
     private String defaultModelId = "doubao-seed";
 
     /**
+     * 可选：按后台/系统任务角色绑定模型 ID（如 separation、memory-consolidation、memory-assessment）。
+     * 未配置的角色回落 {@link #defaultModelId}。
+     */
+    private Map<String, String> taskModels = new LinkedHashMap<>();
+
+    /**
      * 可供用户选择的模型白名单；仅 {@link ModelConfig#enabled} 为 true 且能解析到 API Key 的条目会出现在列表接口中。
      */
     private List<ModelConfig> models = new ArrayList<>();

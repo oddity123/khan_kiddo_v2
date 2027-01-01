@@ -1,6 +1,5 @@
 package com.khankiddo.learning.conversation;
 
-import com.khankiddo.learning.ai.conversation.ConversationSeparationAi;
 import com.khankiddo.learning.ai.conversation.model.ConversationMessageDto;
 import com.khankiddo.learning.ai.conversation.model.SeparationResult;
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
@@ -8,13 +7,18 @@ import com.khankiddo.learning.dto.conversation.ConversationAnalysisProgress;
 import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.llm.ConcurrentBatchExecutor;
 import com.khankiddo.learning.llm.LlmErrorClassifier;
+import com.khankiddo.learning.llm.LlmModelCatalog;
+import com.khankiddo.learning.llm.LlmTaskRoles;
+import com.khankiddo.learning.llm.ResolvedLlmModel;
+import com.khankiddo.learning.llm.StructuredLlmCall;
+import com.khankiddo.learning.llm.StructuredLlmInvoker;
+import com.khankiddo.learning.llm.StructuredOutputContract;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.memory.assessment.ConversationTranscriptSupport;
 import com.khankiddo.learning.memory.assessment.ConversationTranscriptSupport.Turn;
 import com.khankiddo.learning.prompt.PromptLoader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
@@ -25,7 +29,7 @@ import java.util.function.Consumer;
 
 /**
  * Stage 1 分离：有明确角色标签时走确定性切轮（不调用 LLM）；
- * 无标签长文本按行切批并发分离（并发与重试由 {@link ConcurrentBatchExecutor} 统一管控）。
+ * 无标签长文本按行切批并发分离（统一走 {@link StructuredLlmInvoker} + {@link ConcurrentBatchExecutor}）。
  */
 @Slf4j
 @Component
@@ -34,12 +38,10 @@ public class ConversationSeparationCoordinator {
 
     private static final int SEPARATION_MAX_WAVES = 2;
 
-    private final ConversationSeparationAi separationAi;
+    private final StructuredLlmInvoker structuredLlmInvoker;
+    private final LlmModelCatalog modelCatalog;
     private final PromptLoader promptLoader;
     private final ConversationAnalysisProperties properties;
-
-    @Value("${langchain4j.open-ai.chat-model.model-name:doubao-seed-1-8-251228}")
-    private String separationModelName;
 
     public Outcome separate(String rawContent, Consumer<ConversationAnalysisProgress> onProgress) {
         String content = StringUtils.hasText(rawContent) ? rawContent.trim() : "";
@@ -79,12 +81,13 @@ public class ConversationSeparationCoordinator {
     }
 
     private Outcome separateWithModel(String content, Consumer<ConversationAnalysisProgress> progress) {
+        ResolvedLlmModel model = modelCatalog.resolveForTask(LlmTaskRoles.SEPARATION);
         List<String> chunks = content.length() > properties.getSeparationBatchCharThreshold()
                 ? splitByLineBudget(content, properties.getSeparationBatchTargetChars())
                 : List.of(content);
         List<ConversationMessageDto> messages = chunks.size() <= 1
-                ? separateSingle(chunks.isEmpty() ? content : chunks.get(0))
-                : separateInBatches(chunks, progress);
+                ? separateSingle(chunks.isEmpty() ? content : chunks.get(0), model)
+                : separateInBatches(chunks, model, progress);
         if (CollectionUtils.isEmpty(messages)) {
             throw new BadRequestException("未能从字幕中分离出有效对话");
         }
@@ -94,33 +97,23 @@ public class ConversationSeparationCoordinator {
         return new Outcome(messages, userSentences, aiCount);
     }
 
-    private List<ConversationMessageDto> separateSingle(String content) {
-        long startedAt = System.currentTimeMillis();
-        try {
-            SeparationResult result = separationAi.separate(
-                    promptLoader.getSystemPromptConversationSeparation(),
-                    promptLoader.getConversationSeparationTemplate(),
-                    content);
-            ConversationAnalysisCallLog.record(
-                    ConversationAnalysisCallLog.STAGE_SEPARATION,
-                    separationModelName,
-                    1,
-                    System.currentTimeMillis() - startedAt,
-                    ConversationAnalysisCallLog.RESULT_OK);
-            return messagesOf(result);
-        } catch (RuntimeException ex) {
-            ConversationAnalysisCallLog.record(
-                    ConversationAnalysisCallLog.STAGE_SEPARATION,
-                    separationModelName,
-                    1,
-                    System.currentTimeMillis() - startedAt,
-                    ConversationAnalysisCallLog.resultOf(ex));
-            throw ex;
-        }
+    private List<ConversationMessageDto> separateSingle(String content, ResolvedLlmModel model) {
+        SeparationResult result = structuredLlmInvoker.invoke(
+                StructuredLlmCall.<SeparationResult>builder()
+                        .stage(ConversationAnalysisCallLog.STAGE_SEPARATION)
+                        .contract(StructuredOutputContract.CONVERSATION_SEPARATION)
+                        .model(model)
+                        .baseSystemPrompt(promptLoader.getSystemPromptConversationSeparation())
+                        .userPrompt(buildUserPrompt(promptLoader.getConversationSeparationTemplate(), content))
+                        .responseType(SeparationResult.class)
+                        .mode(ConversationAnalysisCallLog.MODE_CHAT)
+                        .build());
+        return messagesOf(result);
     }
 
     private List<ConversationMessageDto> separateInBatches(
             List<String> chunks,
+            ResolvedLlmModel model,
             Consumer<ConversationAnalysisProgress> progress) {
         int total = chunks.size();
         progress.accept(ConversationAnalysisProgress.of(
@@ -144,28 +137,26 @@ public class ConversationSeparationCoordinator {
                     return new BadRequestException(ConversationAnalysisErrorMessages.toUserMessage(failure.cause()));
                 },
                 (chunk, index, batchNum, batchTotal, attempt) -> {
-                    long startedAt = System.currentTimeMillis();
-                    try {
-                        SeparationResult result = separationAi.separate(systemPrompt, template, chunk);
-                        if (isEmptySeparation(result) && !ConversationTranscriptSupport.looksLikePastedCoachPrompt(chunk)) {
-                            BadRequestException emptyBatch = new BadRequestException("分离批次未返回有效对话");
-                            recordSeparation(attempt, startedAt,
-                                    ConversationAnalysisCallLog.resultOf(emptyBatch), index, batchTotal);
-                            log.warn("Stage1 分离批次返回空结果 batchNum={}/{}, attempt={}",
-                                    batchNum, batchTotal, attempt);
-                            throw emptyBatch;
-                        }
-                        recordSeparation(attempt, startedAt, ConversationAnalysisCallLog.RESULT_OK, index, batchTotal);
-                        log.info("Stage1 分离第 {}/{} 批完成 attempt={}", batchNum, batchTotal, attempt);
-                        return result == null ? SeparationResult.builder().build() : result;
-                    } catch (RuntimeException ex) {
-                        if (!(ex instanceof BadRequestException badRequest
-                                && "分离批次未返回有效对话".equals(badRequest.getMessage()))) {
-                            recordSeparation(attempt, startedAt,
-                                    ConversationAnalysisCallLog.resultOf(ex), index, batchTotal);
-                        }
-                        throw ex;
+                    SeparationResult result = structuredLlmInvoker.invoke(
+                            StructuredLlmCall.<SeparationResult>builder()
+                                    .stage(ConversationAnalysisCallLog.STAGE_SEPARATION)
+                                    .contract(StructuredOutputContract.CONVERSATION_SEPARATION)
+                                    .model(model)
+                                    .baseSystemPrompt(systemPrompt)
+                                    .userPrompt(buildUserPrompt(template, chunk))
+                                    .responseType(SeparationResult.class)
+                                    .attempt(attempt)
+                                    .batchNum(batchNum)
+                                    .totalBatches(batchTotal)
+                                    .mode(ConversationAnalysisCallLog.MODE_CHAT)
+                                    .build());
+                    if (isEmptySeparation(result) && !ConversationTranscriptSupport.looksLikePastedCoachPrompt(chunk)) {
+                        log.warn("Stage1 分离批次返回空结果 batchNum={}/{}, attempt={}",
+                                batchNum, batchTotal, attempt);
+                        throw new BadRequestException("分离批次未返回有效对话");
                     }
+                    log.info("Stage1 分离第 {}/{} 批完成 attempt={}", batchNum, batchTotal, attempt);
+                    return result == null ? SeparationResult.builder().build() : result;
                 });
 
         List<ConversationMessageDto> merged = new ArrayList<>();
@@ -175,16 +166,8 @@ public class ConversationSeparationCoordinator {
         return merged;
     }
 
-    private void recordSeparation(int attempt, long startedAt, String result, int index, int total) {
-        ConversationAnalysisCallLog.record(
-                ConversationAnalysisCallLog.STAGE_SEPARATION,
-                separationModelName,
-                attempt,
-                System.currentTimeMillis() - startedAt,
-                result,
-                index + 1,
-                total,
-                ConversationAnalysisCallLog.MODE_CHAT);
+    static String buildUserPrompt(String template, String rawContent) {
+        return template + "\n\n---\nRaw subtitles:\n" + rawContent;
     }
 
     private static boolean isEmptySeparation(SeparationResult result) {

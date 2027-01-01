@@ -27,6 +27,19 @@ public class LlmModelCatalog {
         return resolveRequired(modelId.trim());
     }
 
+    /**
+     * 按后台/系统任务角色解析模型；未在 {@code app.llm.task-models} 中配置时回落默认模型。
+     */
+    public ResolvedLlmModel resolveForTask(String taskRole) {
+        if (StringUtils.hasText(taskRole) && !CollectionUtils.isEmpty(properties.getTaskModels())) {
+            String configuredModelId = properties.getTaskModels().get(taskRole.trim());
+            if (StringUtils.hasText(configuredModelId)) {
+                return resolveRequired(configuredModelId);
+            }
+        }
+        return resolveOrDefault(null);
+    }
+
     public ResolvedLlmModel resolveRequired(String modelId) {
         if (!StringUtils.hasText(modelId)) {
             throw new BadRequestException("未配置默认分析模型");

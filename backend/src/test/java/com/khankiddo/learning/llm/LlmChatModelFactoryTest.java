@@ -39,7 +39,6 @@ class LlmChatModelFactoryTest {
                 modelCatalog,
                 registry,
                 analysisProperties,
-                schemaLoader,
                 negotiator,
                 new SpringRestClientBuilder().connectTimeout(Duration.ofSeconds(10)),
                 1,

@@ -2,11 +2,9 @@ package com.khankiddo.learning.llm;
 
 import com.khankiddo.learning.config.ConversationAnalysisProperties;
 import com.khankiddo.learning.config.LlmModelProperties;
-import com.khankiddo.learning.util.SchemaLoader;
 import dev.langchain4j.http.client.HttpClientBuilder;
 import dev.langchain4j.http.client.spring.restclient.SpringRestClientBuilder;
 import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.model.chat.request.ResponseFormat;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,7 +20,6 @@ public class LlmChatModelFactory {
 
     private final LlmModelCatalog modelCatalog;
     private final LlmProviderAdapterRegistry providerAdapterRegistry;
-    private final SchemaLoader schemaLoader;
     private final StructuredOutputNegotiator structuredOutputNegotiator;
     private final HttpClientBuilder httpClientBuilder;
     private final Duration defaultChatTimeout;
@@ -34,7 +31,6 @@ public class LlmChatModelFactory {
             LlmModelCatalog modelCatalog,
             LlmProviderAdapterRegistry providerAdapterRegistry,
             ConversationAnalysisProperties conversationAnalysisProperties,
-            SchemaLoader schemaLoader,
             StructuredOutputNegotiator structuredOutputNegotiator,
             @Qualifier("openAiChatModelHttpClientBuilder") HttpClientBuilder httpClientBuilder,
             @Value("${langchain4j.open-ai.chat-model.max-retries:1}") Integer defaultMaxRetries,
@@ -42,7 +38,6 @@ public class LlmChatModelFactory {
             @Value("${langchain4j.open-ai.chat-model.log-responses:true}") boolean defaultLogResponses) {
         this.modelCatalog = modelCatalog;
         this.providerAdapterRegistry = providerAdapterRegistry;
-        this.schemaLoader = schemaLoader;
         this.structuredOutputNegotiator = structuredOutputNegotiator;
         this.httpClientBuilder = httpClientBuilder;
         this.defaultChatTimeout = conversationAnalysisProperties.getChatTimeout();
@@ -67,12 +62,6 @@ public class LlmChatModelFactory {
         StructuredModelSpec spec = structuredOutputNegotiator.buildSpec(model, contract);
         String cacheKey = cacheKey(model, adapter) + spec.getCacheSuffix() + "|chat";
         return chatCache.computeIfAbsent(cacheKey, key -> buildChatModel(model, adapter, spec));
-    }
-
-    public ResponseFormat separationResponseFormat() {
-        return StructuredJsonResponseFormat.fromClasspathSchema(
-                StructuredJsonResponseFormat.SEPARATION_SCHEMA_NAME,
-                schemaLoader.getConversationSeparationSchema());
     }
 
     private String cacheKey(ResolvedLlmModel model, LlmProviderAdapter adapter) {

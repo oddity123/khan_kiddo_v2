@@ -1,6 +1,7 @@
 package com.khankiddo.learning.memory.consolidation;
 
 import com.khankiddo.learning.llm.LlmModelCatalog;
+import com.khankiddo.learning.llm.LlmTaskRoles;
 import com.khankiddo.learning.llm.ResolvedLlmModel;
 import com.khankiddo.learning.llm.StructuredJsonResponseFormat;
 import com.khankiddo.learning.llm.StructuredLlmCall;
@@ -41,7 +42,7 @@ public class MemoryConsolidationLlmClient {
         if (context == null || context.trackableItemsById() == null || context.trackableItemsById().isEmpty()) {
             return List.of();
         }
-        ResolvedLlmModel model = modelCatalog.resolveOrDefault(null);
+        ResolvedLlmModel model = modelCatalog.resolveForTask(LlmTaskRoles.MEMORY_CONSOLIDATION);
         try {
             String userPrompt = promptLoader.fillTemplate(
                     promptLoader.getMemoryConsolidationTemplate(),
