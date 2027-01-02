@@ -20,6 +20,37 @@ public final class TextSupport {
         return value.trim();
     }
 
+    /** {@code null} 转为空串，保留其余原文。 */
+    public static String nullToEmpty(String value) {
+        return value == null ? "" : value;
+    }
+
+    /** trim；无有效文本时返回空串。 */
+    public static String trimToEmpty(String value) {
+        return StringUtils.hasText(value) ? value.trim() : "";
+    }
+
+    /** 按字符上限截断；空值或 {@code maxChars <= 0} 时原样返回。 */
+    public static String truncate(String value, int maxChars) {
+        if (value == null || maxChars <= 0 || value.length() <= maxChars) {
+            return value;
+        }
+        return value.substring(0, maxChars);
+    }
+
+    /** 去首尾空白并剥离全部尾随 {@code '/'}；无有效文本时返回空串。 */
+    public static String stripTrailingSlashes(String value) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        String trimmed = value.trim();
+        int end = trimmed.length();
+        while (end > 0 && trimmed.charAt(end - 1) == '/') {
+            end--;
+        }
+        return end == trimmed.length() ? trimmed : trimmed.substring(0, end);
+    }
+
     /**
      * 两侧归一化后均非空且不相等，视为有实质差异（忽略大小写与标点）。
      */

@@ -15,4 +15,13 @@ public class ResolvedLlmModel {
     String displayName;
     String provider;
     LlmModelProperties.ModelConfig config;
+
+    public LlmThinkingMode thinkingMode() {
+        if (config == null
+                || config.getCapabilities() == null
+                || config.getCapabilities().getThinking() == null) {
+            return LlmThinkingMode.DEFAULT;
+        }
+        return config.getCapabilities().getThinking();
+    }
 }

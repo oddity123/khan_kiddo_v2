@@ -7,6 +7,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
@@ -30,7 +31,7 @@ public class JwtService {
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim(CLAIM_USERNAME, username)
-                .claim(CLAIM_ROLE, resolveRole(role))
+                .claim(CLAIM_ROLE, UserRole.normalize(role))
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiry))
                 .signWith(signingKey())
@@ -38,6 +39,10 @@ public class JwtService {
     }
 
     public Optional<AuthenticatedUser> parseToken(String token) {
+        // Opaque tokens (e.g. kk_ext_*) lack JWT dot separators; skip parsing without exception overhead.
+        if (!StringUtils.hasText(token) || token.indexOf('.') < 0) {
+            return Optional.empty();
+        }
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(signingKey())
@@ -46,7 +51,7 @@ public class JwtService {
                     .getPayload();
             Long userId = Long.parseLong(claims.getSubject());
             String username = claims.get(CLAIM_USERNAME, String.class);
-            String role = resolveRole(claims.get(CLAIM_ROLE, String.class));
+            String role = UserRole.normalize(claims.get(CLAIM_ROLE, String.class));
             return Optional.of(new AuthenticatedUser(userId, username, role));
         } catch (Exception ignored) {
             return Optional.empty();
@@ -56,9 +61,5 @@ public class JwtService {
     private SecretKey signingKey() {
         byte[] keyBytes = authProperties.getEffectiveJwtSecret().getBytes(StandardCharsets.UTF_8);
         return Keys.hmacShaKeyFor(keyBytes);
-    }
-
-    private static String resolveRole(String role) {
-        return UserRole.ADMIN.equals(role) ? UserRole.ADMIN : UserRole.USER;
     }
 }

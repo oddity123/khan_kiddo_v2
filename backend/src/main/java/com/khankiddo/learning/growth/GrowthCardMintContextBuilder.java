@@ -3,6 +3,7 @@ package com.khankiddo.learning.growth;
 import com.khankiddo.learning.dto.conversation.ActionCardDto;
 import com.khankiddo.learning.dto.conversation.PracticePromptDto;
 import com.khankiddo.learning.prompt.PromptLoader;
+import com.khankiddo.learning.util.TextSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
@@ -24,8 +25,8 @@ public class GrowthCardMintContextBuilder {
         String practiceTarget = resolvePracticeTarget(habit);
 
         String prompt = promptLoader.getGrowthCardMintTemplate();
-        prompt = promptLoader.fillTemplate(prompt, "rankLabel", nullToEmpty(rankLabel));
-        prompt = promptLoader.fillTemplate(prompt, "title", nullToEmpty(habit.getTitleZh()));
+        prompt = promptLoader.fillTemplate(prompt, "rankLabel", TextSupport.nullToEmpty(rankLabel));
+        prompt = promptLoader.fillTemplate(prompt, "title", TextSupport.nullToEmpty(habit.getTitleZh()));
         prompt = promptLoader.fillTemplate(prompt, "evidence", evidence);
         prompt = promptLoader.fillTemplate(prompt, "practiceTarget", practiceTarget);
         return prompt;
@@ -37,8 +38,8 @@ public class GrowthCardMintContextBuilder {
         }
         StringBuilder evidence = new StringBuilder();
         for (ActionCardDto.ExampleDto example : habit.getExamples()) {
-            evidence.append("- original: ").append(nullToEmpty(example.getOriginalSentence()))
-                    .append(" | suggestion: ").append(nullToEmpty(example.getSuggestion()))
+            evidence.append("- original: ").append(TextSupport.nullToEmpty(example.getOriginalSentence()))
+                    .append(" | suggestion: ").append(TextSupport.nullToEmpty(example.getSuggestion()))
                     .append('\n');
         }
         return evidence.toString().trim();
@@ -49,10 +50,6 @@ public class GrowthCardMintContextBuilder {
         if (practicePrompt != null && StringUtils.hasText(practicePrompt.getTargetSentence())) {
             return practicePrompt.getTargetSentence().trim();
         }
-        return nullToEmpty(habit.getActionHintZh());
-    }
-
-    private static String nullToEmpty(String value) {
-        return value == null ? "" : value;
+        return TextSupport.nullToEmpty(habit.getActionHintZh());
     }
 }

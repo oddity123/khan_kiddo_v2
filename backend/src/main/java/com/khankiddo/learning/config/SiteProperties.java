@@ -3,6 +3,7 @@ package com.khankiddo.learning.config;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 /**
  * 网站备案等站点信息（页脚展示）
@@ -12,6 +13,9 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "app.site")
 public class SiteProperties {
 
+    public static final String DEFAULT_ICP_URL = "https://beian.miit.gov.cn/";
+    public static final String DEFAULT_PSB_URL = "https://beian.mps.gov.cn/";
+
     /**
      * ICP 备案号，如：鄂ICP备2026025924号
      */
@@ -20,7 +24,7 @@ public class SiteProperties {
     /**
      * 工信部备案查询链接
      */
-    private String icpUrl = "https://beian.miit.gov.cn/";
+    private String icpUrl = DEFAULT_ICP_URL;
 
     /**
      * 公安备案号，如：鄂公网安备42010202002911号
@@ -30,5 +34,13 @@ public class SiteProperties {
     /**
      * 公安备案查询链接
      */
-    private String psbUrl = "https://beian.mps.gov.cn/";
+    private String psbUrl = DEFAULT_PSB_URL;
+
+    public String effectiveIcpUrl() {
+        return StringUtils.hasText(icpUrl) ? icpUrl.trim() : DEFAULT_ICP_URL;
+    }
+
+    public String effectivePsbUrl() {
+        return StringUtils.hasText(psbUrl) ? psbUrl.trim() : DEFAULT_PSB_URL;
+    }
 }

@@ -52,7 +52,7 @@ public class DoubaoProviderAdapter implements LlmProviderAdapter {
 
     @Override
     public Map<String, Object> customParameters(ResolvedLlmModel model) {
-        LlmThinkingMode mode = resolveThinkingMode(model);
+        LlmThinkingMode mode = model == null ? LlmThinkingMode.DEFAULT : model.thinkingMode();
         return switch (mode) {
             case DEFAULT, DISABLED -> THINKING_DISABLED_PARAMETERS;
             case ENABLED -> THINKING_ENABLED_PARAMETERS;
@@ -64,16 +64,6 @@ public class DoubaoProviderAdapter implements LlmProviderAdapter {
             ResolvedLlmModel model,
             StructuredOutputContract contract) {
         return StructuredOutputMode.JSON_SCHEMA_STRICT;
-    }
-
-    private static LlmThinkingMode resolveThinkingMode(ResolvedLlmModel model) {
-        if (model == null
-                || model.getConfig() == null
-                || model.getConfig().getCapabilities() == null
-                || model.getConfig().getCapabilities().getThinking() == null) {
-            return LlmThinkingMode.DEFAULT;
-        }
-        return model.getConfig().getCapabilities().getThinking();
     }
 
     private static boolean providerEquals(String value) {

@@ -1,7 +1,7 @@
 package com.khankiddo.learning.conversation;
 
 import com.khankiddo.learning.model.ConversationAnalysisItem;
-import org.springframework.util.StringUtils;
+import com.khankiddo.learning.util.TextSupport;
 
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -23,13 +23,7 @@ public final class ConversationAnalysisPersistSupport {
     }
 
     public static String truncate(String value, int maxChars) {
-        if (!StringUtils.hasText(value) || maxChars <= 0) {
-            return value;
-        }
-        if (value.length() <= maxChars) {
-            return value;
-        }
-        return value.substring(0, maxChars);
+        return TextSupport.truncate(value, maxChars);
     }
 
     public static ConversationAnalysisItem truncateItem(ConversationAnalysisItem item) {

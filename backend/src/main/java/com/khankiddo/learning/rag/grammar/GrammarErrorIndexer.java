@@ -2,7 +2,6 @@ package com.khankiddo.learning.rag.grammar;
 
 import com.khankiddo.learning.config.condition.OnGrammarErrorRagCondition;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
-import com.khankiddo.learning.rag.core.QdrantEmbeddingStoreFactory;
 import com.khankiddo.learning.rag.core.RagMetadataKeys;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
@@ -35,7 +34,7 @@ public class GrammarErrorIndexer {
 
     public GrammarErrorIndexer(
             EmbeddingModel embeddingModel,
-            @Qualifier(QdrantEmbeddingStoreFactory.GRAMMAR_ERROR_EMBEDDING_STORE)
+            @Qualifier(GrammarErrorEmbeddingStoreConfig.GRAMMAR_ERROR_EMBEDDING_STORE)
             EmbeddingStore<TextSegment> embeddingStore,
             GrammarErrorDocumentBuilder documentBuilder) {
         this.embeddingModel = embeddingModel;

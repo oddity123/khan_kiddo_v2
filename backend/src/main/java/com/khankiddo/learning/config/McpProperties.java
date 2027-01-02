@@ -1,9 +1,9 @@
 package com.khankiddo.learning.config;
 
+import com.khankiddo.learning.util.TextSupport;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 
 import java.util.List;
 
@@ -15,9 +15,11 @@ import java.util.List;
 @ConfigurationProperties(prefix = "app.mcp")
 public class McpProperties {
 
+    public static final String DEFAULT_PUBLIC_BASE_URL = "https://khankiddo.top";
+
     private boolean enabled = true;
 
-    private String publicBaseUrl = "https://khankiddo.top";
+    private String publicBaseUrl = DEFAULT_PUBLIC_BASE_URL;
 
     private String oauthClientId = "khankiddo-chatgpt-plugin";
 
@@ -46,10 +48,7 @@ public class McpProperties {
     private int maxRecentAnalysesLimit = 20;
 
     public String normalizedPublicBaseUrl() {
-        String base = StringUtils.hasText(publicBaseUrl) ? publicBaseUrl.trim() : "https://khankiddo.top";
-        while (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
-        }
-        return base;
+        String normalized = TextSupport.stripTrailingSlashes(publicBaseUrl);
+        return normalized.isEmpty() ? DEFAULT_PUBLIC_BASE_URL : normalized;
     }
 }

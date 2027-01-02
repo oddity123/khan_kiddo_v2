@@ -146,7 +146,7 @@ public class MemoryConsolidationService {
             switch (action) {
                 case "ADD" -> {
                     String title = resolveTitle(op.getTitle(), pointDef, anchorPointId);
-                    String triggerCue = truncate(TextSupport.trimToNull(op.getTriggerCue()), TRIGGER_CUE_MAX_LEN);
+                    String triggerCue = TextSupport.truncate(TextSupport.trimToNull(op.getTriggerCue()), TRIGGER_CUE_MAX_LEN);
                     WeaknessMemory created = WeaknessMemory.builder()
                             .userId(userId)
                             .title(title)
@@ -193,11 +193,11 @@ public class MemoryConsolidationService {
                     boolean shouldRefineMeta = "UPDATE".equals(action)
                             || !StringUtils.hasText(target.getTriggerCue());
                     if (shouldRefineMeta) {
-                        String candidateTitle = truncate(TextSupport.trimToNull(op.getTitle()), TITLE_MAX_LEN);
+                        String candidateTitle = TextSupport.truncate(TextSupport.trimToNull(op.getTitle()), TITLE_MAX_LEN);
                         if (StringUtils.hasText(candidateTitle)) {
                             target.setTitle(candidateTitle);
                         }
-                        String candidateCue = truncate(TextSupport.trimToNull(op.getTriggerCue()), TRIGGER_CUE_MAX_LEN);
+                        String candidateCue = TextSupport.truncate(TextSupport.trimToNull(op.getTriggerCue()), TRIGGER_CUE_MAX_LEN);
                         if (StringUtils.hasText(candidateCue)) {
                             target.setTriggerCue(candidateCue);
                         }
@@ -329,7 +329,7 @@ public class MemoryConsolidationService {
     }
 
     private static String resolveTitle(String rawTitle, PointDefinition pointDef, String anchorPointId) {
-        String trimmed = truncate(TextSupport.trimToNull(rawTitle), TITLE_MAX_LEN);
+        String trimmed = TextSupport.truncate(TextSupport.trimToNull(rawTitle), TITLE_MAX_LEN);
         if (StringUtils.hasText(trimmed)) {
             return trimmed;
         }
@@ -363,13 +363,6 @@ public class MemoryConsolidationService {
 
     private static String normalize(String text) {
         return text.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
-    }
-
-    private static String truncate(String value, int maxLen) {
-        if (value == null || value.length() <= maxLen) {
-            return value;
-        }
-        return value.substring(0, maxLen);
     }
 
     record GroundedExample(String bad, String good) {

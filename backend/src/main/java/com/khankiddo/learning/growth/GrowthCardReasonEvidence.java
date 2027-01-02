@@ -1,8 +1,11 @@
 package com.khankiddo.learning.growth;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.util.StringUtils;
+
+import java.util.Map;
 
 /**
  * 将 Phrase Review {@code reason} 写入成长卡 {@code evidence_json}（不扩 DDL），并在读卡时解析回 DTO。
@@ -21,28 +24,11 @@ public final class GrowthCardReasonEvidence {
         if (!StringUtils.hasText(reason)) {
             return null;
         }
-        String trimmed = reason.trim();
-        StringBuilder sb = new StringBuilder(trimmed.length() + 16);
-        sb.append("{\"reason\":\"");
-        for (int i = 0; i < trimmed.length(); i++) {
-            char c = trimmed.charAt(i);
-            switch (c) {
-                case '\\' -> sb.append("\\\\");
-                case '"' -> sb.append("\\\"");
-                case '\n' -> sb.append("\\n");
-                case '\r' -> sb.append("\\r");
-                case '\t' -> sb.append("\\t");
-                default -> {
-                    if (c < 0x20) {
-                        sb.append(String.format("\\u%04x", (int) c));
-                    } else {
-                        sb.append(c);
-                    }
-                }
-            }
+        try {
+            return MAPPER.writeValueAsString(Map.of("reason", reason.trim()));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("序列化原因证据失败", e);
         }
-        sb.append("\"}");
-        return sb.toString();
     }
 
     /**

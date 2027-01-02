@@ -19,11 +19,7 @@ public class UserProfileDto {
                 .id(user.getId())
                 .username(user.getUsername())
                 .email(user.getEmail())
-                .role(resolveRole(user.getRole()))
+                .role(UserRole.normalize(user.getRole()))
                 .build();
-    }
-
-    private static String resolveRole(String role) {
-        return UserRole.ADMIN.equals(role) ? UserRole.ADMIN : UserRole.USER;
     }
 }

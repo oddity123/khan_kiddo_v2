@@ -12,45 +12,31 @@ import com.khankiddo.learning.dto.conversation.ConversationAnalysisRequest;
 import com.khankiddo.learning.dto.conversation.ConversationAnalysisResultDto;
 import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.exception.ForbiddenException;
-import com.khankiddo.learning.extensionconnect.ExtensionConnectTokenSupport;
 import com.khankiddo.learning.funnel.FunnelEventName;
 import com.khankiddo.learning.funnel.FunnelEventService;
-import com.khankiddo.learning.model.UserRole;
 import com.khankiddo.learning.security.AuthenticatedUser;
 import com.khankiddo.learning.security.SecurityUtils;
 import com.khankiddo.learning.service.conversation.ConversationAnalysisService;
+import com.khankiddo.learning.util.CryptoTokenSupport;
 import com.khankiddo.learning.util.TextSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AnalysisTaskService {
-
-    private static final Set<String> DEFAULT_ALLOWED_SOURCE_TYPES = Set.of(
-            "chatgpt_history",
-            "chatgpt_share",
-            "chatgpt_mcp"
-    );
 
     private final AnalysisTaskProperties properties;
     private final ConversationAnalysisProperties analysisProperties;
@@ -78,7 +64,7 @@ public class AnalysisTaskService {
         String sourceType = normalizeSourceType(request.getSourceType());
         String sourceConversationId = TextSupport.trimToNull(request.getSourceConversationId());
         String modelId = TextSupport.trimToNull(request.getModelId());
-        String fingerprint = ExtensionConnectTokenSupport.sha256Hex(content);
+        String fingerprint = CryptoTokenSupport.sha256Hex(content);
 
         Optional<ConversationAnalysisTask> reusable = StringUtils.hasText(sourceConversationId)
                 ? taskMapper.findReusableBySourceAndFingerprint(
@@ -145,13 +131,7 @@ public class AnalysisTaskService {
     }
 
     private void runTask(String taskId, AuthenticatedUser user) {
-        SecurityContext context = SecurityContextHolder.createEmptyContext();
-        List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-        authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
-        if (UserRole.ADMIN.equals(user.role())) {
-            authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
-        }
-        context.setAuthentication(new UsernamePasswordAuthenticationToken(user, null, authorities));
+        SecurityContext context = SecurityUtils.createSecurityContext(user);
         SecurityContextHolder.setContext(context);
         long startedMs = System.currentTimeMillis();
         try {
@@ -219,16 +199,8 @@ public class AnalysisTaskService {
         if (!StringUtils.hasText(raw)) {
             throw new BadRequestException("来源类型不能为空");
         }
-        String type = raw.trim().toLowerCase(Locale.ROOT);
-        Set<String> allowed = CollectionUtils.isEmpty(properties.getAllowedSourceTypes())
-                ? DEFAULT_ALLOWED_SOURCE_TYPES
-                : properties.getAllowedSourceTypes().stream()
-                .filter(StringUtils::hasText)
-                .map(s -> s.trim().toLowerCase(Locale.ROOT))
-                .collect(Collectors.toSet());
-        if (allowed.isEmpty()) {
-            allowed = DEFAULT_ALLOWED_SOURCE_TYPES;
-        }
+        String type = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        Set<String> allowed = properties.normalizedAllowedSourceTypes();
         if (!allowed.contains(type)) {
             throw new BadRequestException("不支持的来源类型");
         }

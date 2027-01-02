@@ -1,5 +1,6 @@
 package com.khankiddo.learning.prompt;
 
+import com.khankiddo.learning.util.TextSupport;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.springframework.util.FileCopyUtils;
@@ -89,7 +90,7 @@ public class PromptLoader {
     }
 
     public String fillTemplate(String template, String placeholder, String value) {
-        return template.replace("{" + placeholder + "}", value);
+        return template.replace("{" + placeholder + "}", TextSupport.nullToEmpty(value));
     }
 
     private String readPrompt(String relativePath) {

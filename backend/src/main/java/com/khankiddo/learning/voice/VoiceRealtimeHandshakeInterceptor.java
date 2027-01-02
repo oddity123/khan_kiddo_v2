@@ -5,19 +5,17 @@ import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.security.AuthenticatedUser;
 import com.khankiddo.learning.security.JwtAccessTokenSupport;
 import com.khankiddo.learning.security.JwtService;
+import com.khankiddo.learning.util.HttpQuerySupport;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
-import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
@@ -76,39 +74,16 @@ public class VoiceRealtimeHandshakeInterceptor implements HandshakeInterceptor {
     }
 
     private static Long resolvePracticeSessionId(ServerHttpRequest request) {
-        String raw = null;
-        if (request instanceof ServletServerHttpRequest servletRequest) {
-            raw = servletRequest.getServletRequest().getParameter(PRACTICE_SESSION_ID_PARAM);
-        }
-        if (!StringUtils.hasText(raw)) {
-            raw = queryParam(request.getURI().getRawQuery(), PRACTICE_SESSION_ID_PARAM);
-        }
+        String raw = HttpQuerySupport.resolveParam(request, PRACTICE_SESSION_ID_PARAM);
         if (!StringUtils.hasText(raw)) {
             return null;
         }
         try {
-            long id = Long.parseLong(raw.trim());
+            long id = Long.parseLong(raw);
             return id > 0 ? id : null;
         } catch (NumberFormatException ex) {
             return null;
         }
-    }
-
-    private static String queryParam(String query, String name) {
-        if (!StringUtils.hasText(query)) {
-            return null;
-        }
-        for (String part : query.split("&")) {
-            int eq = part.indexOf('=');
-            if (eq <= 0) {
-                continue;
-            }
-            if (!name.equals(part.substring(0, eq))) {
-                continue;
-            }
-            return URLDecoder.decode(part.substring(eq + 1), StandardCharsets.UTF_8);
-        }
-        return null;
     }
 
     @Override

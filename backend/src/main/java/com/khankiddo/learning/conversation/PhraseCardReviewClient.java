@@ -10,6 +10,7 @@ import com.khankiddo.learning.llm.StructuredLlmInvoker;
 import com.khankiddo.learning.llm.StructuredOutputContract;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.prompt.PromptLoader;
+import com.khankiddo.learning.util.TextSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -81,10 +82,10 @@ public class PhraseCardReviewClient {
                 sb.append("\nsentence: ").append(slot.chinese().sentence());
             } else {
                 ExpressionReviewCandidate c = slot.expression();
-                sb.append("\noriginal: ").append(nullToEmpty(c.originalSentence()));
-                sb.append("\nsuggestion: ").append(nullToEmpty(c.suggestion()));
-                sb.append("\npoint: ").append(nullToEmpty(c.point()));
-                sb.append("\npointId: ").append(nullToEmpty(c.pointId()));
+                sb.append("\noriginal: ").append(TextSupport.nullToEmpty(c.originalSentence()));
+                sb.append("\nsuggestion: ").append(TextSupport.nullToEmpty(c.suggestion()));
+                sb.append("\npoint: ").append(TextSupport.nullToEmpty(c.point()));
+                sb.append("\npointId: ").append(TextSupport.nullToEmpty(c.pointId()));
             }
         }
         return promptLoader.fillTemplate(
@@ -125,7 +126,7 @@ public class PhraseCardReviewClient {
                         .originalSentence(c.originalSentence())
                         .front(item.getFront().trim())
                         .back(item.getBack().trim())
-                        .reason(trimToEmpty(item.getReason()))
+                        .reason(TextSupport.trimToEmpty(item.getReason()))
                         .build());
             }
         }
@@ -145,7 +146,7 @@ public class PhraseCardReviewClient {
             if (StringUtils.hasText(item.getFront())) {
                 front = item.getFront().trim();
             }
-            reason = trimToEmpty(item.getReason());
+            reason = TextSupport.trimToEmpty(item.getReason());
         }
         return ChineseExpressionDto.builder()
                 .originalIndex(routed.originalIndex())
@@ -208,14 +209,6 @@ public class PhraseCardReviewClient {
         }
         // expression 空列表 → mint 侧跳过（不再启发式降级）
         return new PhraseReviewOutcome(result, List.of());
-    }
-
-    private static String trimToEmpty(String value) {
-        return StringUtils.hasText(value) ? value.trim() : "";
-    }
-
-    private static String nullToEmpty(String value) {
-        return value == null ? "" : value;
     }
 
     private record InputSlot(

@@ -17,19 +17,19 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 详情装配：{@link ConversationAnalysisServiceImpl#buildHabitScoreResult} 从持久化的
+ * 详情装配：{@link ConversationAnalysisQueryService#buildHabitScoreResult} 从持久化的
  * {@code ConversationAnalysisItem} 行组装 topHabit / actionCards / familyDistribution。
  */
 class HabitCardDetailAssemblyTest {
 
-    private ConversationAnalysisServiceImpl service;
+    private ConversationAnalysisQueryService service;
 
     @BeforeEach
     void setUp() {
         PointDictionary dictionary = PointDictionary.loadFromClasspath("knowledge/point-dictionary-v1.json");
         HabitCardScorer habitCardScorer = new HabitCardScorer(dictionary);
-        service = new ConversationAnalysisServiceImpl(
-                null, null, null, null, null, null, dictionary, habitCardScorer, null, null, null);
+        service = new ConversationAnalysisQueryService(
+                null, null, null, dictionary, habitCardScorer, null, null);
     }
 
     @Test

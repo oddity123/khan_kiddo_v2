@@ -1,5 +1,6 @@
 package com.khankiddo.learning.rag.core;
 
+import com.khankiddo.learning.llm.LlmEndpointSupport;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -15,7 +16,7 @@ public class RagProperties {
     /**
      * DashScope OpenAI 兼容端点（嵌入与聊天可共用同一 base-url / key）。
      */
-    private String embeddingBaseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1";
+    private String embeddingBaseUrl = LlmEndpointSupport.DEFAULT_DASHSCOPE_BASE_URL;
 
     /**
      * 嵌入 API Key（通常绑定 {@code QWEN_API_KEY}）。

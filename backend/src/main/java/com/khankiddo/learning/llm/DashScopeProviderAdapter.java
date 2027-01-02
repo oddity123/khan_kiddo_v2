@@ -49,7 +49,7 @@ public class DashScopeProviderAdapter implements LlmProviderAdapter {
 
     @Override
     public Map<String, Object> customParameters(ResolvedLlmModel model) {
-        LlmThinkingMode mode = resolveThinkingMode(model);
+        LlmThinkingMode mode = model == null ? LlmThinkingMode.DEFAULT : model.thinkingMode();
         return switch (mode) {
             case DEFAULT -> Map.of();
             case DISABLED -> Map.of("enable_thinking", false);
@@ -66,16 +66,6 @@ public class DashScopeProviderAdapter implements LlmProviderAdapter {
             return StructuredOutputMode.PROMPT_ONLY_JSON;
         }
         return StructuredOutputMode.JSON_OBJECT_PROMPT_SCHEMA;
-    }
-
-    private static LlmThinkingMode resolveThinkingMode(ResolvedLlmModel model) {
-        if (model == null
-                || model.getConfig() == null
-                || model.getConfig().getCapabilities() == null
-                || model.getConfig().getCapabilities().getThinking() == null) {
-            return LlmThinkingMode.DEFAULT;
-        }
-        return model.getConfig().getCapabilities().getThinking();
     }
 
     private static boolean isDashScopeProvider(String value) {

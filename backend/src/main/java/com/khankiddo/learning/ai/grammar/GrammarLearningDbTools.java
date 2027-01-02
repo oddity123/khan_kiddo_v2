@@ -6,6 +6,7 @@ import dev.langchain4j.agent.tool.ToolMemoryId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 
@@ -82,6 +83,6 @@ public class GrammarLearningDbTools {
         if (CollectionUtils.isEmpty(ids)) {
             return List.of();
         }
-        return ids.stream().filter(id -> id != null && !id.isBlank()).map(String::trim).toList();
+        return ids.stream().filter(StringUtils::hasText).map(String::trim).toList();
     }
 }

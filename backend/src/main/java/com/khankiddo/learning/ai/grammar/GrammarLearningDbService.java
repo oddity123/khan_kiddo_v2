@@ -7,6 +7,7 @@ import com.khankiddo.learning.mapper.ConversationAnalysisItemMapper;
 import com.khankiddo.learning.mapper.ConversationAnalysisMapper;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
 import com.khankiddo.learning.model.PointIdCount;
+import com.khankiddo.learning.util.TextSupport;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
@@ -97,9 +98,9 @@ public class GrammarLearningDbService {
             String meta = definition.pointId() + " / " + definition.familyId();
             builder.append(index++).append(". [").append(typeLabel)
                     .append(" / ").append(meta).append("]\n");
-            builder.append("   原句：").append(nullToEmpty(item.getOriginalSentence())).append('\n');
-            builder.append("   错误点：").append(nullToEmpty(item.getErrorPoint())).append('\n');
-            builder.append("   建议：").append(nullToEmpty(item.getSuggestion())).append('\n');
+            builder.append("   原句：").append(TextSupport.trimToEmpty(item.getOriginalSentence())).append('\n');
+            builder.append("   错误点：").append(TextSupport.trimToEmpty(item.getErrorPoint())).append('\n');
+            builder.append("   建议：").append(TextSupport.trimToEmpty(item.getSuggestion())).append('\n');
             if (StringUtils.hasText(item.getAnalysisId())) {
                 builder.append("   analysisId：").append(item.getAnalysisId()).append('\n');
             }
@@ -168,9 +169,5 @@ public class GrammarLearningDbService {
 
     private static String emptyStatsMessage(Integer days) {
         return "（" + timeScopeLabel(days) + "暂无历史错误统计）";
-    }
-
-    private static String nullToEmpty(String value) {
-        return StringUtils.hasText(value) ? value : "";
     }
 }

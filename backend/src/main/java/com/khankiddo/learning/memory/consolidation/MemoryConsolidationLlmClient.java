@@ -11,10 +11,12 @@ import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
 import com.khankiddo.learning.prompt.PromptLoader;
 import com.khankiddo.learning.util.SchemaLoader;
+import com.khankiddo.learning.util.TextSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 
@@ -75,14 +77,14 @@ public class MemoryConsolidationLlmClient {
         } else {
             for (WeaknessMemory memory : context.existingMemories()) {
                 sb.append("- [id=").append(memory.getId())
-                        .append("] status=").append(nullToEmpty(memory.getStatus()))
-                        .append(" | pointId=").append(nullToEmpty(memory.getPointId()))
+                        .append("] status=").append(TextSupport.nullToEmpty(memory.getStatus()))
+                        .append(" | pointId=").append(TextSupport.nullToEmpty(memory.getPointId()))
                         .append(" | hitCount=").append(memory.getHitCount() == null ? 0 : memory.getHitCount())
-                        .append(" | title=").append(nullToEmpty(memory.getTitle()));
-                if (memory.getTriggerCue() != null && !memory.getTriggerCue().isBlank()) {
+                        .append(" | title=").append(TextSupport.nullToEmpty(memory.getTitle()));
+                if (StringUtils.hasText(memory.getTriggerCue())) {
                     sb.append(" | triggerCue=").append(memory.getTriggerCue());
                 }
-                if (memory.getCanonicalBad() != null && !memory.getCanonicalBad().isBlank()) {
+                if (StringUtils.hasText(memory.getCanonicalBad())) {
                     sb.append(" | canonicalBad=").append(memory.getCanonicalBad());
                 }
                 sb.append('\n');
@@ -92,10 +94,10 @@ public class MemoryConsolidationLlmClient {
         sb.append("\n## 本场待归并错句（含唯一 itemId）\n");
         for (ConversationAnalysisItem item : context.trackableItemsById().values()) {
             sb.append("- [itemId=").append(item.getId())
-                    .append("] pointId=").append(nullToEmpty(item.getPointId()))
-                    .append(" | original=").append(nullToEmpty(item.getOriginalSentence()))
-                    .append(" | errorPoint=").append(nullToEmpty(item.getErrorPoint()))
-                    .append(" | suggestion=").append(nullToEmpty(item.getSuggestion()))
+                    .append("] pointId=").append(TextSupport.nullToEmpty(item.getPointId()))
+                    .append(" | original=").append(TextSupport.nullToEmpty(item.getOriginalSentence()))
+                    .append(" | errorPoint=").append(TextSupport.nullToEmpty(item.getErrorPoint()))
+                    .append(" | suggestion=").append(TextSupport.nullToEmpty(item.getSuggestion()))
                     .append('\n');
         }
 
@@ -106,9 +108,5 @@ public class MemoryConsolidationLlmClient {
             }
         }
         return sb.toString().trim();
-    }
-
-    private static String nullToEmpty(String s) {
-        return s == null ? "" : s;
     }
 }

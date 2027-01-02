@@ -39,7 +39,7 @@ public class VoicePracticeSessionService {
         sweepStale(now);
         int remaining = VoicePracticeQuota.remainingSeconds(caps, usage(userId, now));
         if (remaining <= 0) {
-            throw new VoicePracticeQuotaExceededException();
+            throw new VoicePracticeQuotaExceededException(VoicePracticeMessages.QUOTA_EXHAUSTED);
         }
         VoicePracticeSession row = VoicePracticeSession.builder()
                 .userId(userId)

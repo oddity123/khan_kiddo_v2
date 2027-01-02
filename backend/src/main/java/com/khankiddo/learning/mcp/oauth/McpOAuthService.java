@@ -5,11 +5,11 @@ import com.khankiddo.learning.config.McpProperties;
 import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.exception.ForbiddenException;
 import com.khankiddo.learning.exception.UnauthorizedException;
-import com.khankiddo.learning.extensionconnect.ExtensionConnectTokenSupport;
 import com.khankiddo.learning.mapper.UserMapper;
 import com.khankiddo.learning.model.User;
 import com.khankiddo.learning.model.UserRole;
 import com.khankiddo.learning.security.JwtService;
+import com.khankiddo.learning.util.CryptoTokenSupport;
 import com.khankiddo.learning.util.TextSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,10 +20,8 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +35,6 @@ public class McpOAuthService {
     public static final String DEFAULT_SCOPE = "mcp:access";
     private static final long CSRF_TTL_SECONDS = 600;
     private static final int MAX_ENTRIES = 5000;
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final McpProperties mcpProperties;
     private final AuthProperties authProperties;
@@ -119,7 +116,7 @@ public class McpOAuthService {
         if (csrfNonces.size() >= MAX_ENTRIES) {
             csrfNonces.clear();
         }
-        String nonce = randomUrlSafeToken();
+        String nonce = CryptoTokenSupport.randomUrlSafeToken();
         csrfNonces.put(nonce, Instant.now(clock).plusSeconds(CSRF_TTL_SECONDS));
         return nonce;
     }
@@ -153,8 +150,8 @@ public class McpOAuthService {
         if (authCodes.size() >= MAX_ENTRIES) {
             authCodes.clear();
         }
-        String code = randomUrlSafeToken();
-        String role = StringUtils.hasText(user.getRole()) ? user.getRole() : UserRole.USER;
+        String code = CryptoTokenSupport.randomUrlSafeToken();
+        String role = UserRole.normalize(user.getRole());
         authCodes.put(code, new AuthorizationCodeRecord(
                 user.getId(),
                 user.getUsername(),
@@ -212,7 +209,7 @@ public class McpOAuthService {
         if (reqResource != null && StringUtils.hasText(record.resource()) && !record.resource().equals(reqResource)) {
             throw new McpOAuthException("invalid_target", "resource does not match authorization request");
         }
-        if (!ExtensionConnectTokenSupport.matchesPkce(codeVerifier, record.codeChallenge())) {
+        if (!CryptoTokenSupport.matchesPkce(codeVerifier, record.codeChallenge())) {
             throw new McpOAuthException("invalid_grant", "Invalid PKCE code_verifier");
         }
 
@@ -264,12 +261,6 @@ public class McpOAuthService {
 
     private void purgeExpiredCodes(Instant now) {
         authCodes.entrySet().removeIf(e -> !e.getValue().expiresAt().isAfter(now));
-    }
-
-    private static String randomUrlSafeToken() {
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     public record AuthorizeRequest(

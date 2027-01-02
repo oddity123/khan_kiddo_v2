@@ -15,6 +15,7 @@ import org.springframework.util.StringUtils;
 @ConfigurationProperties(prefix = "app.voice.realtime")
 public class VoiceRealtimeProperties {
 
+    public static final String WS_PATH = "/api/voice/realtime/ws";
     public static final String DEFAULT_WS_URL =
             "wss://openspeech.bytedance.com/api/v3/duplex/realtime/dialogue";
     public static final String DEFAULT_MODEL = "1.2.6.1";

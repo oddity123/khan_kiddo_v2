@@ -1,6 +1,6 @@
 package com.khankiddo.learning.memory.service;
 
-import com.khankiddo.learning.extensionconnect.ExtensionConnectTokenSupport;
+import com.khankiddo.learning.util.CryptoTokenSupport;
 import com.khankiddo.learning.memory.domain.MemoryEvent;
 import com.khankiddo.learning.memory.enums.EvidenceType;
 import com.khankiddo.learning.memory.mapper.MemoryEventMapper;
@@ -173,6 +173,6 @@ public class MemoryEventService {
 
     private static String sha256Prefix16(String text) {
         String normalized = StringUtils.hasText(text) ? text.trim().toLowerCase() : "";
-        return ExtensionConnectTokenSupport.sha256Hex(normalized).substring(0, 16);
+        return CryptoTokenSupport.sha256Hex(normalized).substring(0, 16);
     }
 }

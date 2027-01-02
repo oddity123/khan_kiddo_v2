@@ -1,7 +1,6 @@
 package com.khankiddo.learning.rag.grammar;
 
 import com.khankiddo.learning.config.condition.OnGrammarErrorRagCondition;
-import com.khankiddo.learning.rag.core.QdrantEmbeddingStoreFactory;
 import com.khankiddo.learning.rag.core.RagMetadataKeys;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
@@ -30,7 +29,7 @@ public class GrammarErrorSemanticRetrieverConfig {
     @Bean(GRAMMAR_ERROR_SEMANTIC_CONTENT_RETRIEVER)
     @Conditional(OnGrammarErrorRagCondition.class)
     public ContentRetriever grammarErrorSemanticContentRetriever(
-            @Qualifier(QdrantEmbeddingStoreFactory.GRAMMAR_ERROR_EMBEDDING_STORE)
+            @Qualifier(GrammarErrorEmbeddingStoreConfig.GRAMMAR_ERROR_EMBEDDING_STORE)
             EmbeddingStore<TextSegment> embeddingStore,
             EmbeddingModel embeddingModel,
             GrammarErrorRagProperties properties) {

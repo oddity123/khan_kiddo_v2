@@ -36,7 +36,7 @@ public class ErrantAnnotatorClient {
                         .withConnectTimeout(properties.getConnectTimeout())
                         .withReadTimeout(properties.getReadTimeout()));
         this.restClient = RestClient.builder()
-                .baseUrl(trimTrailingSlash(properties.getBaseUrl()))
+                .baseUrl(properties.normalizedBaseUrl())
                 .requestFactory(requestFactory)
                 .build();
     }
@@ -148,17 +148,6 @@ public class ErrantAnnotatorClient {
             case "R", "M", "U" -> op;
             default -> null;
         };
-    }
-
-    private static String trimTrailingSlash(String baseUrl) {
-        if (!StringUtils.hasText(baseUrl)) {
-            return "http://127.0.0.1:8000";
-        }
-        String trimmed = baseUrl.trim();
-        while (trimmed.endsWith("/")) {
-            trimmed = trimmed.substring(0, trimmed.length() - 1);
-        }
-        return trimmed;
     }
 
     public record AnnotatePair(String id, String original, String corrected) {

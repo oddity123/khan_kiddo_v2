@@ -8,8 +8,6 @@ import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 
-import com.khankiddo.learning.controller.VoiceRealtimeController;
-
 @Configuration
 @EnableWebSocket
 @RequiredArgsConstructor
@@ -20,7 +18,7 @@ public class VoiceRealtimeWebSocketConfig implements WebSocketConfigurer {
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(proxyHandler, VoiceRealtimeController.WS_PATH)
+        registry.addHandler(proxyHandler, VoiceRealtimeProperties.WS_PATH)
                 .addInterceptors(handshakeInterceptor)
                 .setAllowedOriginPatterns("*");
     }

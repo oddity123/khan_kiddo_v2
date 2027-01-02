@@ -1,7 +1,7 @@
-package com.khankiddo.learning.rag.core;
+package com.khankiddo.learning.rag.grammar;
 
 import com.khankiddo.learning.config.condition.OnGrammarErrorRagCondition;
-import com.khankiddo.learning.rag.grammar.GrammarErrorRagProperties;
+import com.khankiddo.learning.rag.core.QdrantClientFactory;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.qdrant.QdrantEmbeddingStore;
@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @Conditional(OnGrammarErrorRagCondition.class)
 @RequiredArgsConstructor
-public class QdrantEmbeddingStoreFactory {
+public class GrammarErrorEmbeddingStoreConfig {
 
     public static final String GRAMMAR_ERROR_EMBEDDING_STORE = "grammarErrorEmbeddingStore";
 

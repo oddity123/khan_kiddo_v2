@@ -11,6 +11,7 @@ import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
 import com.khankiddo.learning.prompt.PromptLoader;
 import com.khankiddo.learning.util.SchemaLoader;
+import com.khankiddo.learning.util.TextSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -75,9 +76,9 @@ public class MemoryAssessmentLlmClient {
         for (AssessmentTarget target : context.targets()) {
             WeaknessMemory memory = target.memory();
             sb.append("- targetMemoryId=").append(memory.getId())
-                    .append(" | pointId=").append(nullToEmpty(memory.getPointId()))
-                    .append(" | type=").append(nullToEmpty(memory.getMemoryType()))
-                    .append(" | title=").append(nullToEmpty(memory.getTitle()));
+                    .append(" | pointId=").append(TextSupport.nullToEmpty(memory.getPointId()))
+                    .append(" | type=").append(TextSupport.nullToEmpty(memory.getMemoryType()))
+                    .append(" | title=").append(TextSupport.nullToEmpty(memory.getTitle()));
             if (StringUtils.hasText(memory.getTriggerCue())) {
                 sb.append(" | triggerCue=").append(memory.getTriggerCue());
             }
@@ -89,8 +90,8 @@ public class MemoryAssessmentLlmClient {
             if (!CollectionUtils.isEmpty(target.stage2Errors())) {
                 sb.append("  Stage2 已检出同点错句：\n");
                 for (ConversationAnalysisItem err : target.stage2Errors()) {
-                    sb.append("  * ").append(nullToEmpty(err.getOriginalSentence()))
-                            .append(" -> ").append(nullToEmpty(err.getSuggestion()))
+                    sb.append("  * ").append(TextSupport.nullToEmpty(err.getOriginalSentence()))
+                            .append(" -> ").append(TextSupport.nullToEmpty(err.getSuggestion()))
                             .append('\n');
                 }
             }
@@ -98,10 +99,6 @@ public class MemoryAssessmentLlmClient {
         sb.append("\n## 本场对话实录（已剔除注入的开场模板）\n");
         sb.append(context.cleanedTranscript());
         return sb.toString().trim();
-    }
-
-    private static String nullToEmpty(String s) {
-        return s == null ? "" : s;
     }
 
     public record AssessmentTarget(

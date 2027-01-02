@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class VoiceRealtimeController {
 
-    public static final String WS_PATH = "/api/voice/realtime/ws";
+    public static final String WS_PATH = VoiceRealtimeProperties.WS_PATH;
 
     private final VoiceRealtimeProperties properties;
 

@@ -6,9 +6,15 @@ import com.khankiddo.learning.model.UserRole;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.util.StringUtils;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 当前登录用户访问入口。需「必须已登录」时用 {@link #requireUserId()} / {@link #requireCurrentUser()}，
@@ -71,6 +77,27 @@ public final class SecurityUtils {
     public static boolean isAdmin() {
         AuthenticatedUser user = getCurrentUser();
         return ObjectUtils.isNotEmpty(user) && UserRole.ADMIN.equals(user.role());
+    }
+
+    /**
+     * 构造统一的 {@link UsernamePasswordAuthenticationToken}（含 {@code ROLE_USER} 及可选 {@code ROLE_ADMIN}）。
+     */
+    public static UsernamePasswordAuthenticationToken createAuthentication(AuthenticatedUser user) {
+        List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+        authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
+        if (UserRole.ADMIN.equals(user.role())) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
+        }
+        return new UsernamePasswordAuthenticationToken(user, null, authorities);
+    }
+
+    /**
+     * 构造包含指定用户认证信息的全新 {@link SecurityContext}（供异步线程绑定）。
+     */
+    public static SecurityContext createSecurityContext(AuthenticatedUser user) {
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(createAuthentication(user));
+        return context;
     }
 
     /**
