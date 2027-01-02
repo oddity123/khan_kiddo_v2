@@ -8,19 +8,14 @@ import com.khankiddo.learning.dto.dailypractice.DailyPracticeMarkPracticedReques
 import com.khankiddo.learning.dto.dailypractice.DailyPracticeMarkPracticedResponse;
 import com.khankiddo.learning.dto.dailypractice.DailyPracticeRecommendRequest;
 import com.khankiddo.learning.dto.dailypractice.DailyPracticeRecommendResponse;
-import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.growth.GrowthCardAnalysisSupport;
 import com.khankiddo.learning.growth.GrowthCardStore;
 import com.khankiddo.learning.knowledge.HabitCardScorer;
 import com.khankiddo.learning.mapper.ConversationAnalysisItemMapper;
 import com.khankiddo.learning.mapper.ConversationAnalysisMapper;
 import com.khankiddo.learning.memory.domain.MemoryEvent;
-import com.khankiddo.learning.memory.domain.PracticeSession;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
-import com.khankiddo.learning.memory.enums.PracticeType;
-import com.khankiddo.learning.memory.mapper.WeaknessMemoryMapper;
 import com.khankiddo.learning.memory.service.MemoryEventService;
-import com.khankiddo.learning.memory.service.MemoryPracticeService;
 import com.khankiddo.learning.memory.service.MemoryPriorityService;
 import com.khankiddo.learning.memory.service.MemoryService;
 import com.khankiddo.learning.model.ConversationAnalysis;
@@ -30,7 +25,6 @@ import com.khankiddo.learning.prompt.PracticePromptMeta;
 import com.khankiddo.learning.prompt.PracticePromptMetaSupport;
 import com.khankiddo.learning.service.conversation.PracticePromptService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,12 +34,16 @@ import org.springframework.util.StringUtils;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
 
 /**
- * 今日练习推荐与练习会话发起编排。
+ * 今日练习推荐与带练冷却标记编排（不建 Session 表，不写旧版粗粒度记忆）。
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DailyPracticeService {
@@ -57,7 +55,6 @@ public class DailyPracticeService {
             """.strip() + "\n" + PracticePromptMetaSupport.formatMarker(PracticePromptMeta.minimal());
 
     private final WeaknessMemoryProperties properties;
-    private final WeaknessMemoryMapper memoryMapper;
     private final ConversationAnalysisMapper analysisMapper;
     private final ConversationAnalysisItemMapper itemMapper;
     private final GrowthCardStore growthCardStore;
@@ -66,7 +63,6 @@ public class DailyPracticeService {
     private final MemoryService memoryService;
     private final MemoryPriorityService priorityService;
     private final MemoryEventService eventService;
-    private final MemoryPracticeService practiceService;
     private final Clock clock;
 
     public DailyPracticeRecommendResponse recommend(Long userId, DailyPracticeRecommendRequest request) {
@@ -76,10 +72,6 @@ public class DailyPracticeService {
                 request == null ? null : request.getExcludeCardIds());
 
         LocalDateTime now = LocalDateTime.now(clock);
-        if (memoryMapper.countAllByUserId(userId) == 0) {
-            seedRecentAnalysesIfNeeded(userId);
-        }
-
         int goalLimit = Math.max(1, properties.getRecommendGoalLimit());
         List<WeaknessMemory> selectedMemories =
                 priorityService.selectDailyTargets(userId, excludeMemoryIds, goalLimit, now);
@@ -108,41 +100,10 @@ public class DailyPracticeService {
         if (ObjectUtils.isEmpty(request) || CollectionUtils.isEmpty(request.getMemoryIds())) {
             return DailyPracticeMarkPracticedResponse.builder().build();
         }
-        PracticeType practiceType;
-        try {
-            practiceType = PracticeType.fromStringOrDefault(request.getPracticeType(), PracticeType.SCENARIO);
-        } catch (IllegalArgumentException ex) {
-            throw new BadRequestException("不支持的练习类型: " + request.getPracticeType());
-        }
-        List<PracticeSession> sessions = practiceService.startSessions(
-                userId, request.getMemoryIds(), practiceType, request.getSourceConversationId());
-        List<Long> sessionIds = sessions.stream()
-                .map(PracticeSession::getId)
-                .filter(ObjectUtils::isNotEmpty)
-                .toList();
+        List<Long> practicedIds = memoryService.markPracticed(userId, request.getMemoryIds());
         return DailyPracticeMarkPracticedResponse.builder()
-                .sessionIds(sessionIds)
+                .practicedMemoryIds(practicedIds)
                 .build();
-    }
-
-    private void seedRecentAnalysesIfNeeded(Long userId) {
-        if (!properties.isEnabled()) {
-            return;
-        }
-        List<ConversationAnalysis> recent = analysisMapper.findByUserId(userId, 3, 0);
-        if (CollectionUtils.isEmpty(recent)) {
-            return;
-        }
-        for (ConversationAnalysis analysis : recent) {
-            if (StringUtils.hasText(analysis.getAnalysisId())) {
-                try {
-                    memoryService.recordAnalysisHits(userId, analysis.getAnalysisId());
-                } catch (Exception ex) {
-                    log.warn("daily practice deterministic seed failed userId={} analysisId={}: {}",
-                            userId, analysis.getAnalysisId(), ex.getMessage());
-                }
-            }
-        }
     }
 
     private DailyPracticeRecommendResponse buildFromRecentAnalysisOrEmpty(
@@ -159,7 +120,7 @@ public class DailyPracticeService {
             HabitCardScorer.HabitScoreResult score = analysisSupport.score(
                     CollectionUtils.isEmpty(rows) ? List.of() : rows);
             if (!CollectionUtils.isEmpty(score.actionCards())) {
-                goals = actionCardsToGoals(userId, score.actionCards());
+                goals = actionCardsToTransientGoals(score.actionCards());
             }
         }
 
@@ -221,6 +182,7 @@ public class DailyPracticeService {
             goals.add(DailyPracticeRecommendResponse.GoalSummary.builder()
                     .memoryId(memory.getId())
                     .title(memory.getTitle())
+                    .triggerCue(memory.getTriggerCue())
                     .pointId(memory.getPointId())
                     .familyId(memory.getFamilyId())
                     .memoryType(memory.getMemoryType())
@@ -291,6 +253,7 @@ public class DailyPracticeService {
             promptGoals.add(PracticePromptRequest.Goal.builder()
                     .rank(rank++)
                     .title(goal.getTitle())
+                    .diagnosis(goal.getTriggerCue())
                     .originalSentence(goal.getEvidenceOriginal())
                     .targetSentence(goal.getEvidenceRewrite())
                     .build());
@@ -327,8 +290,10 @@ public class DailyPracticeService {
         return assembled.getPrompt();
     }
 
-    private List<DailyPracticeRecommendResponse.GoalSummary> actionCardsToGoals(
-            Long userId,
+    /**
+     * 冷启动临时回退：仅用于当场生成练习提示词，不写入 weakness_memory 脏记录。
+     */
+    private List<DailyPracticeRecommendResponse.GoalSummary> actionCardsToTransientGoals(
             List<ActionCardDto> actionCards) {
         int limit = Math.min(2, actionCards.size());
         List<DailyPracticeRecommendResponse.GoalSummary> goals = new ArrayList<>();
@@ -341,15 +306,10 @@ public class DailyPracticeService {
                 evidenceOriginal = ex.getOriginalSentence();
                 evidenceRewrite = ex.getSuggestion();
             }
-            Optional<WeaknessMemory> ensured = memoryService.ensureMemoryForPoint(userId, card.getPointId());
             goals.add(DailyPracticeRecommendResponse.GoalSummary.builder()
-                    .memoryId(ensured.map(WeaknessMemory::getId).orElse(null))
                     .title(StringUtils.hasText(card.getTitleZh()) ? card.getTitleZh() : card.getHeadlineZh())
+                    .triggerCue(card.getActionHintZh())
                     .pointId(card.getPointId())
-                    .familyId(ensured.map(WeaknessMemory::getFamilyId).orElse(null))
-                    .memoryType(ensured.map(WeaknessMemory::getMemoryType).orElse(null))
-                    .status(ensured.map(WeaknessMemory::getStatus).orElse(null))
-                    .masteryLevel(ensured.map(WeaknessMemory::getMasteryLevel).orElse(null))
                     .evidenceOriginal(evidenceOriginal)
                     .evidenceRewrite(evidenceRewrite)
                     .build());

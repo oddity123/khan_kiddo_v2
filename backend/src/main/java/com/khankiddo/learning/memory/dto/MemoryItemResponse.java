@@ -23,7 +23,6 @@ public class MemoryItemResponse {
     private String familyId;
     private String pointId;
     private String status;
-    private Long supersededBy;
     private Integer hitCount;
     private Integer recentHitCount;
     private Integer practicedCount;

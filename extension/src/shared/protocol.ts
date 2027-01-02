@@ -143,16 +143,13 @@ export interface DailyPracticeResponse {
 export interface MarkDailyPracticedRequest {
   type: 'MARK_DAILY_PRACTICED'
   memoryIds: number[]
-  sourceConversationId?: string | null
-  tabId?: number
-  practiceType?: string
 }
 
 export interface MarkDailyPracticedResponse {
   type: 'MARK_DAILY_PRACTICED_RESULT'
   ok: boolean
   error?: string
-  sessionIds?: number[]
+  practicedMemoryIds?: number[]
 }
 
 export type ExtensionRequest =

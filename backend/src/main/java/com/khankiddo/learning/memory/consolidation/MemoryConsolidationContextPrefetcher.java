@@ -24,7 +24,7 @@ import java.util.*;
 
 /**
  * 写时归并确定性预查装配器：
- * 1) 当前用户 NEW / ACTIVE / PRACTICING 记忆列表；
+ * 1) 当前用户 NEW / ACTIVE / MASTERED 记忆列表（含 MASTERED 供复发唤醒）；
  * 2) 本场可追踪错句列表（带真实 itemId）；
  * 3) 可选：从 Qdrant grammar_errors 召回跨场相似历史错句（严格排除当前 analysisId）。
  */
@@ -72,7 +72,7 @@ public class MemoryConsolidationContextPrefetcher {
             return null;
         }
 
-        List<WeaknessMemory> existingMemories = memoryMapper.findActiveAndCandidateByUserId(userId);
+        List<WeaknessMemory> existingMemories = memoryMapper.findConsolidationCandidatesByUserId(userId);
         if (existingMemories == null) {
             existingMemories = List.of();
         }

@@ -67,22 +67,21 @@ public class WeaknessMemoryProperties {
     /** 近期命中与迁移率统计窗口（天）。 */
     private int recentWindowDays = 30;
 
-    /** 达到 MASTERED 的最低有效练习次数。 */
-    private int masteryMinPractices = 5;
+    /** 达到 MASTERED 的最低累计正向事件数（TRANSFER_SUCCESS / PROMPTED_CORRECT）。 */
+    private int masteryMinPositives = 3;
 
-    /** 达到 MASTERED 的最低独立练习 Session 数。 */
-    private int masteryMinSessions = 2;
+    /** 达到 MASTERED 的最低跨不同 analysisId 场次数。 */
+    private int masteryMinAnalyses = 2;
 
     /** 达到 MASTERED 的最低连续正确次数。 */
     private int masteryMinConsecutiveCorrect = 3;
 
-    /** 达到 MASTERED 的最低练习正确率（0~1）。 */
+    /** 达到 MASTERED 的最低近期正向率（0~1）。 */
     private double masteryMinAccuracy = 0.85;
 
-    /** 掌握度公式权重 M = wP * P + wI * I + wT * T。 */
-    private double masteryWeightPractice = 0.4;
-    private double masteryWeightIndependent = 0.3;
-    private double masteryWeightTransfer = 0.3;
+    /** 掌握度公式权重 M = (wI * I + wT * T) / (wI + wT)。 */
+    private double masteryWeightIndependent = 0.5;
+    private double masteryWeightTransfer = 0.5;
 
     /** 优先级公式权重 Priority = wR * R + wS * S + wM * (100 - M) + wF * F。 */
     private double priorityWeightRecentFreq = 0.35;
@@ -110,11 +109,16 @@ public class WeaknessMemoryProperties {
 
     /** 各生命周期默认下次复习间隔（天）。 */
     private int reviewIntervalActiveDays = 1;
-    private int reviewIntervalPracticingDays = 2;
     private int reviewIntervalMasteredDays = 14;
 
     /** 单次分析后回检评估最多覆盖的目标薄弱点数。 */
     private int assessmentMaxTargets = 8;
+
+    /** 回检分块向量召回最大分块数（均匀覆盖首中尾）。 */
+    private int assessmentMaxChunkQueries = 6;
+
+    /** 回检分块每段最大字符数。 */
+    private int assessmentChunkMaxChars = 320;
 
     /** 送入回检 LLM 的对话最大字符数。 */
     private int assessmentMaxTranscriptChars = 8000;

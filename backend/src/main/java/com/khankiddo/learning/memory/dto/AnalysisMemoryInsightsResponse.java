@@ -21,6 +21,11 @@ public class AnalysisMemoryInsightsResponse {
 
     private String analysisId;
 
+    /**
+     * 记忆异步处理状态：PENDING | DONE | FAILED | SKIPPED
+     */
+    private String memoryStatus;
+
     @Builder.Default
     private List<RelapseInsight> relapses = new ArrayList<>();
 

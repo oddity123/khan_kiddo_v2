@@ -8,7 +8,6 @@ import org.springframework.util.StringUtils;
 public enum MemoryAssessmentOutcome {
     TRANSFER_SUCCESS,
     PROMPTED_CORRECT,
-    PRACTICE_ERROR,
     NO_OPPORTUNITY;
 
     public static MemoryAssessmentOutcome fromStringOrNull(String raw) {

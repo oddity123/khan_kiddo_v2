@@ -20,7 +20,7 @@ public interface WeaknessMemoryMapper {
 
     List<WeaknessMemory> findByUserId(@Param("userId") Long userId, @Param("statuses") List<String> statuses);
 
-    List<WeaknessMemory> findActiveAndCandidateByUserId(@Param("userId") Long userId);
+    List<WeaknessMemory> findConsolidationCandidatesByUserId(@Param("userId") Long userId);
 
     long countAllByUserId(@Param("userId") Long userId);
 

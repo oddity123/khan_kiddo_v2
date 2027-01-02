@@ -145,7 +145,7 @@ class McpOAuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.result.tools.length()").value(4));
+                .andExpect(jsonPath("$.result.tools.length()").value(5));
 
         // Code replay must fail
         mockMvc.perform(post("/api/mcp/oauth/token")

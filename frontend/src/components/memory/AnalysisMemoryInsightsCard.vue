@@ -11,14 +11,19 @@ const props = defineProps<{
   createdAt?: string | null
 }>()
 
+const POLL_INTERVAL_MS = 2500
+const MAX_POLL_ATTEMPTS = 8
+
 const router = useRouter()
 const insights = ref<AnalysisMemoryInsightsResponse | null>(null)
-const hasRetried = ref(false)
+const pollAttempts = ref(0)
 let retryTimer: number | null = null
 
+const isPending = computed(() => insights.value?.memoryStatus === 'PENDING' && pollAttempts.value < MAX_POLL_ATTEMPTS)
 const hasData = computed(() =>
     Boolean(insights.value && (insights.value.relapses.length > 0 || insights.value.transfers.length > 0)),
 )
+const shouldRender = computed(() => hasData.value || isPending.value)
 
 function clearRetryTimer() {
   if (retryTimer !== null) {
@@ -27,23 +32,12 @@ function clearRetryTimer() {
   }
 }
 
-function isRecentlyCreated(iso?: string | null): boolean {
-  if (!iso) {
-    return false
-  }
-  const ts = Date.parse(iso)
-  if (Number.isNaN(ts)) {
-    return false
-  }
-  return Date.now() - ts < 20_000
-}
-
 function formatMastery(value?: number | null): string {
   const num = Number(value ?? 0)
   return `${Math.round(Number.isFinite(num) ? num : 0)}%`
 }
 
-async function fetchInsights(isRetry = false) {
+async function fetchInsights() {
   if (!props.analysisId) {
     insights.value = null
     return
@@ -51,17 +45,18 @@ async function fetchInsights(isRetry = false) {
   try {
     const {data} = await getAnalysisMemoryInsights(props.analysisId)
     insights.value = data
-    const empty = (!data.relapses || data.relapses.length === 0)
-        && (!data.transfers || data.transfers.length === 0)
-    if (empty && !isRetry && !hasRetried.value && isRecentlyCreated(props.createdAt)) {
-      hasRetried.value = true
+    if (data.memoryStatus === 'PENDING' && pollAttempts.value < MAX_POLL_ATTEMPTS) {
+      pollAttempts.value += 1
       clearRetryTimer()
       retryTimer = window.setTimeout(() => {
-        void fetchInsights(true)
-      }, 4000)
+        void fetchInsights()
+      }, POLL_INTERVAL_MS)
+    } else {
+      clearRetryTimer()
     }
   } catch {
     insights.value = null
+    clearRetryTimer()
   }
 }
 
@@ -70,7 +65,7 @@ onMounted(() => {
 })
 
 watch(() => props.analysisId, () => {
-  hasRetried.value = false
+  pollAttempts.value = 0
   clearRetryTimer()
   void fetchInsights()
 })
@@ -80,7 +75,7 @@ onBeforeUnmount(clearRetryTimer)
 
 <template>
   <section
-      v-if="hasData"
+      v-if="shouldRender"
       class="memory-insights kk-glass kk-glass--panel"
       aria-label="跨场记忆追踪"
   >
@@ -94,6 +89,10 @@ onBeforeUnmount(clearRetryTimer)
         <el-icon><ArrowRight/></el-icon>
       </button>
     </header>
+
+    <p v-if="isPending && !hasData" class="insights-pending">
+      正在归并本场跨场微习惯记忆，完成后会自动展示…
+    </p>
 
     <div v-if="insights?.transfers.length" class="insights-group">
       <p class="group-label group-label--success">
@@ -212,6 +211,12 @@ onBeforeUnmount(clearRetryTimer)
   background: var(--kk-color-accent-bg);
   color: var(--kk-color-accent-text);
   border-color: var(--kk-color-accent-soft);
+}
+
+.insights-pending {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--kk-color-text-muted);
 }
 
 .insights-group {

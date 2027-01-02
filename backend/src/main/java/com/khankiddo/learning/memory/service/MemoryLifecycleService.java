@@ -12,7 +12,8 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * 薄弱点记忆生命周期状态机：NEW → ACTIVE → PRACTICING → MASTERED / ARCHIVED 及复发重激活。
+ * 薄弱点记忆生命周期状态机（最小 4 态闭环）：
+ * NEW → ACTIVE ⇄ MASTERED / ARCHIVED 及复发重激活。
  */
 @Service
 @RequiredArgsConstructor
@@ -25,11 +26,11 @@ public class MemoryLifecycleService {
 
     private final WeaknessMemoryProperties properties;
 
-    public void onHitRecorded(WeaknessMemory memory, int recentHitCount, LocalDateTime now) {
+    public void onHitRecorded(WeaknessMemory memory, int recentDistinctHitAnalyses, LocalDateTime now) {
         MemoryStatus current = MemoryStatus.fromString(memory.getStatus());
         switch (current) {
             case NEW -> {
-                if (recentHitCount >= Math.max(1, properties.getConfirmMinHits())) {
+                if (recentDistinctHitAnalyses >= Math.max(1, properties.getConfirmMinHits())) {
                     memory.setStatus(MemoryStatus.ACTIVE.name());
                     memory.setNextReviewAt(now.plusDays(Math.max(1, properties.getReviewIntervalActiveDays())));
                 }
@@ -39,26 +40,22 @@ public class MemoryLifecycleService {
                 memory.setConsecutiveCorrect(0);
                 memory.setNextReviewAt(now.plusDays(Math.max(1, properties.getReviewIntervalActiveDays())));
             }
-            case ACTIVE, PRACTICING -> {
+            case ACTIVE -> {
                 if (memory.getNextReviewAt() == null) {
-                    int days = current == MemoryStatus.PRACTICING
-                            ? properties.getReviewIntervalPracticingDays()
-                            : properties.getReviewIntervalActiveDays();
-                    memory.setNextReviewAt(now.plusDays(Math.max(1, days)));
+                    memory.setNextReviewAt(now.plusDays(Math.max(1, properties.getReviewIntervalActiveDays())));
                 }
             }
         }
     }
 
-    public void onPracticeStarted(WeaknessMemory memory, LocalDateTime now) {
-        MemoryStatus current = MemoryStatus.fromString(memory.getStatus());
-        if (current == MemoryStatus.NEW
-                || current == MemoryStatus.ACTIVE
-                || current == MemoryStatus.MASTERED) {
-            memory.setStatus(MemoryStatus.PRACTICING.name());
-        }
+    public void onPracticeMarked(WeaknessMemory memory, LocalDateTime now) {
+        int currentCount = memory.getPracticedCount() == null ? 0 : memory.getPracticedCount();
+        memory.setPracticedCount(currentCount + 1);
         memory.setLastPracticedAt(now);
-        memory.setNextReviewAt(now.plusDays(Math.max(1, properties.getReviewIntervalPracticingDays())));
+        LocalDateTime nextActive = now.plusDays(Math.max(1, properties.getReviewIntervalActiveDays()));
+        if (memory.getNextReviewAt() == null || memory.getNextReviewAt().isBefore(nextActive)) {
+            memory.setNextReviewAt(nextActive);
+        }
     }
 
     public void onMasteryEvaluated(WeaknessMemory memory, boolean qualifiedForMastery, LocalDateTime now) {

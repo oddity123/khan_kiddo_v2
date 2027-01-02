@@ -21,9 +21,10 @@ When the user asks to analyze/review a speaking conversation or browse past repo
    - Key sentence rewrites (`sentenceFeedback`): `originalSentence` -> `suggestion` with concise `errors` notes.
    - Clickable `reportUrl` at the end so the user can open the full report on Khan Kiddo.
 
-4. Browse history:
+4. Browse history & weakness memories:
    - Use `list_recent_analyses` (optional `limit`, `keyword`) to summarize recent dates, scores, previews, and `reportUrl` links.
-   - Use `get_analysis_report` with a chosen `analysisId` when the user wants full details for a specific record.
+   - Use `get_analysis_report` with a chosen `analysisId` when the user wants full details (including `memoryInsights` relapses/transfers when ready) for a specific record.
+   - Use `get_weakness_memories` (optional `statuses`, `limit`, `includePracticeSuggestion`) when the user asks what recurring speaking habits/weaknesses to focus on or wants to start a targeted practice conversation based on their personal memory.
 
 5. Accuracy & auth:
    - Cite only scores, diagnostics, and rewrites returned by Khan Kiddo MCP tools.

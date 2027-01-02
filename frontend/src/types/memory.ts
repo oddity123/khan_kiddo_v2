@@ -1,4 +1,4 @@
-export type MemoryStatus = 'NEW' | 'ACTIVE' | 'PRACTICING' | 'MASTERED' | 'ARCHIVED' | 'SUPERSEDED'
+export type MemoryStatus = 'NEW' | 'ACTIVE' | 'MASTERED' | 'ARCHIVED'
 
 export interface MemoryItem {
   id: number
@@ -10,7 +10,6 @@ export interface MemoryItem {
   familyId?: string | null
   pointId?: string | null
   status: MemoryStatus
-  supersededBy?: number | null
   hitCount: number
   recentHitCount: number
   practicedCount: number
@@ -36,46 +35,16 @@ export interface MemoryEventItem {
   analysisId?: string | null
   analysisItemId?: number | null
   sentenceId?: string | null
-  evidenceType: 'HIT' | 'PRACTICE_ERROR' | 'TRANSFER_SUCCESS' | 'PROMPTED_CORRECT' | string
+  evidenceType: 'HIT' | 'TRANSFER_SUCCESS' | 'PROMPTED_CORRECT' | string
   originalText?: string | null
   correctedText?: string | null
   confidence?: number | null
   createdAt?: string | null
 }
 
-export interface PracticeAttemptItem {
-  id: number
-  attemptNo: number
-  userResponse?: string | null
-  expectedResponse?: string | null
-  isCorrect: boolean
-  independent: boolean
-  hintUsed: boolean
-  score: number
-  feedback?: string | null
-  createdAt?: string | null
-}
-
-export interface PracticeSessionItem {
-  id: number
-  memoryId: number
-  practiceType: string
-  targetPointId: string
-  status: string
-  sourceConversationId?: string | null
-  analysisId?: string | null
-  totalAttempts: number
-  correctAttempts: number
-  startedAt?: string | null
-  completedAt?: string | null
-  createdAt?: string | null
-  attempts: PracticeAttemptItem[]
-}
-
 export interface MemoryDetailResponse {
   memory: MemoryItem
   evidences: MemoryEventItem[]
-  sessions: PracticeSessionItem[]
 }
 
 export interface MemoryExampleSnippet {
@@ -114,6 +83,7 @@ export interface TransferInsight {
 
 export interface AnalysisMemoryInsightsResponse {
   analysisId: string
+  memoryStatus?: 'PENDING' | 'DONE' | 'FAILED' | 'SKIPPED' | string
   relapses: RelapseInsight[]
   transfers: TransferInsight[]
 }

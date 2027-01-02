@@ -13,7 +13,6 @@
         <result column="family_id" property="familyId"/>
         <result column="point_id" property="pointId"/>
         <result column="status" property="status"/>
-        <result column="superseded_by" property="supersededBy"/>
         <result column="hit_count" property="hitCount"/>
         <result column="recent_hit_count" property="recentHitCount"/>
         <result column="practiced_count" property="practicedCount"/>
@@ -30,7 +29,7 @@
 
     <sql id="Columns">
         id, user_id, title, trigger_cue, canonical_bad, canonical_good,
-        memory_type, family_id, point_id, status, superseded_by,
+        memory_type, family_id, point_id, status,
         hit_count, recent_hit_count, practiced_count, correct_count,
         mastery_level, consecutive_correct, first_seen_at, last_seen_at,
         last_practiced_at, next_review_at, created_at, updated_at
@@ -39,15 +38,15 @@
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO weakness_memory
         (user_id, title, trigger_cue, canonical_bad, canonical_good,
-         memory_type, family_id, point_id, status, superseded_by,
-             hit_count, recent_hit_count, practiced_count, correct_count,
-             mastery_level, consecutive_correct, first_seen_at, last_seen_at,
-             last_practiced_at, next_review_at)
+         memory_type, family_id, point_id, status,
+         hit_count, recent_hit_count, practiced_count, correct_count,
+         mastery_level, consecutive_correct, first_seen_at, last_seen_at,
+         last_practiced_at, next_review_at)
         VALUES (#{userId}, #{title}, #{triggerCue}, #{canonicalBad}, #{canonicalGood},
-                #{memoryType}, #{familyId}, #{pointId}, #{status}, #{supersededBy},
-             #{hitCount}, #{recentHitCount}, #{practicedCount}, #{correctCount},
-             #{masteryLevel}, #{consecutiveCorrect}, #{firstSeenAt}, #{lastSeenAt},
-             #{lastPracticedAt}, #{nextReviewAt})
+                #{memoryType}, #{familyId}, #{pointId}, #{status},
+                #{hitCount}, #{recentHitCount}, #{practicedCount}, #{correctCount},
+                #{masteryLevel}, #{consecutiveCorrect}, #{firstSeenAt}, #{lastSeenAt},
+                #{lastPracticedAt}, #{nextReviewAt})
     </insert>
 
     <select id="findByIdAndUserId" resultMap="WeaknessMemoryMap">
@@ -61,7 +60,6 @@
         FROM weakness_memory
         WHERE user_id = #{userId}
         AND point_id = #{pointId}
-        AND status &lt;&gt; 'SUPERSEDED'
         ORDER BY last_seen_at DESC, id DESC
         LIMIT 1
     </select>
@@ -90,12 +88,12 @@
         ORDER BY last_seen_at DESC, id ASC
     </select>
 
-    <select id="findActiveAndCandidateByUserId" resultMap="WeaknessMemoryMap">
+    <select id="findConsolidationCandidatesByUserId" resultMap="WeaknessMemoryMap">
         SELECT
         <include refid="Columns"/>
         FROM weakness_memory
         WHERE user_id = #{userId}
-        AND status IN ('NEW', 'ACTIVE', 'PRACTICING')
+        AND status IN ('NEW', 'ACTIVE', 'MASTERED')
         ORDER BY last_seen_at DESC, id ASC
     </select>
 
@@ -131,7 +129,6 @@
             family_id = #{familyId},
             point_id       = #{pointId},
             status = #{status},
-            superseded_by  = #{supersededBy},
             hit_count = #{hitCount},
             recent_hit_count = #{recentHitCount},
             practiced_count = #{practicedCount},

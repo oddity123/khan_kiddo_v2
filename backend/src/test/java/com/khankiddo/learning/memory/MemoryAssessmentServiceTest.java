@@ -1,6 +1,5 @@
 package com.khankiddo.learning.memory;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.khankiddo.learning.config.WeaknessMemoryProperties;
 import com.khankiddo.learning.mapper.ConversationAnalysisItemMapper;
 import com.khankiddo.learning.mapper.ConversationAnalysisMapper;
@@ -9,16 +8,11 @@ import com.khankiddo.learning.memory.assessment.MemoryAssessmentOutcome;
 import com.khankiddo.learning.memory.assessment.MemoryAssessmentResult;
 import com.khankiddo.learning.memory.assessment.MemoryAssessmentService;
 import com.khankiddo.learning.memory.domain.MemoryEvent;
-import com.khankiddo.learning.memory.domain.PracticeAttempt;
-import com.khankiddo.learning.memory.domain.PracticeSession;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.memory.enums.EvidenceType;
 import com.khankiddo.learning.memory.enums.MemoryStatus;
 import com.khankiddo.learning.memory.enums.MemoryType;
-import com.khankiddo.learning.memory.enums.PracticeSessionStatus;
 import com.khankiddo.learning.memory.mapper.MemoryEventMapper;
-import com.khankiddo.learning.memory.mapper.PracticeAttemptMapper;
-import com.khankiddo.learning.memory.mapper.PracticeSessionMapper;
 import com.khankiddo.learning.memory.mapper.WeaknessMemoryMapper;
 import com.khankiddo.learning.memory.service.MemoryEventService;
 import com.khankiddo.learning.memory.service.MemoryMasteryService;
@@ -26,6 +20,8 @@ import com.khankiddo.learning.memory.service.MemoryPriorityService;
 import com.khankiddo.learning.memory.vector.LearnerMemoryVectorService;
 import com.khankiddo.learning.model.ConversationAnalysis;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
+import com.khankiddo.learning.prompt.PracticePromptMeta;
+import com.khankiddo.learning.prompt.PracticePromptMetaSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,18 +30,23 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class MemoryAssessmentServiceTest {
@@ -59,10 +60,6 @@ class MemoryAssessmentServiceTest {
     @Mock
     private MemoryEventMapper eventMapper;
     @Mock
-    private PracticeSessionMapper sessionMapper;
-    @Mock
-    private PracticeAttemptMapper attemptMapper;
-    @Mock
     private MemoryPriorityService priorityService;
     @Mock
     private MemoryEventService eventService;
@@ -72,10 +69,12 @@ class MemoryAssessmentServiceTest {
     private MemoryAssessmentLlmClient llmClient;
     @Mock
     private ObjectProvider<LearnerMemoryVectorService> vectorServiceProvider;
+    @Mock
+    private LearnerMemoryVectorService vectorService;
 
     private WeaknessMemoryProperties properties;
     private MemoryAssessmentService assessmentService;
-    private final Clock fixedClock = Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC);
+    private final Clock fixedClock = Clock.fixed(Instant.parse("2027-01-02T12:00:00Z"), ZoneOffset.UTC);
 
     @BeforeEach
     void setUp() {
@@ -86,103 +85,103 @@ class MemoryAssessmentServiceTest {
                 itemMapper,
                 memoryMapper,
                 eventMapper,
-                sessionMapper,
-                attemptMapper,
                 priorityService,
                 eventService,
                 masteryService,
                 llmClient,
                 vectorServiceProvider,
-                new ObjectMapper(),
                 null,
                 fixedClock);
     }
 
     @Test
-    void boundSessionPracticeErrorRecordsAttemptWithoutTouchingHitCount() {
-        WeaknessMemory memory = WeaknessMemory.builder()
-                .id(10L)
+    void consumesPracticePromptMetaMarkerWithoutSessionTable() {
+        WeaknessMemory metaTarget = WeaknessMemory.builder()
+                .id(77L)
                 .userId(1L)
-                .title("一般过去时")
+                .title("spend + 时间后误接 to do")
                 .memoryType(MemoryType.GRAMMAR.name())
-                .familyId("FAM_TENSE")
-                .pointId("PAST_SIMPLE_DONE")
-                .status(MemoryStatus.PRACTICING.name())
-                .hitCount(2)
+                .pointId("GERUND_AFTER_PREP")
+                .status(MemoryStatus.ACTIVE.name())
                 .build();
-        PracticeSession session = PracticeSession.builder()
-                .id(55L)
-                .userId(1L)
-                .memoryId(10L)
-                .targetPointId("PAST_SIMPLE_DONE")
-                .status(PracticeSessionStatus.IN_PROGRESS.name())
-                .sourceConversationId("conv-abc")
-                .totalAttempts(0)
-                .correctAttempts(0)
-                .build();
+        String marker = PracticePromptMetaSupport.formatMarker(
+                new PracticePromptMeta(PracticePromptMeta.TYPE, List.of(77L), null, List.of("GERUND_AFTER_PREP")));
+        String content = "User: # Spoken English Practice Partner\n" + marker
+                + "\n\nAssistant: Ready!\n\nUser: Yesterday I spent two hours reading.";
 
-        when(sessionMapper.findIdsByUserIdAndAnalysisId(1L, "ana-1")).thenReturn(List.of());
-        when(analysisMapper.findByAnalysisIdAndUserId("ana-1", 1L)).thenReturn(Optional.of(
-                ConversationAnalysis.builder()
-                        .analysisId("ana-1")
-                        .conversationContent("User: Yesterday I go to work by bus.")
-                        .build()));
-        when(sessionMapper.findInProgressByUserIdAndSourceConversation(1L, "conv-abc"))
-                .thenReturn(List.of(session));
-        when(sessionMapper.completeIfInProgress(session)).thenReturn(1);
-        when(itemMapper.findByAnalysisId("ana-1")).thenReturn(List.of());
-        when(memoryMapper.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(memory));
+        when(eventMapper.existsByUserIdAndAnalysisIdAndTypes(eq(1L), eq("ana-meta"), any())).thenReturn(false);
+        when(analysisMapper.findByAnalysisIdAndUserId("ana-meta", 1L)).thenReturn(Optional.of(
+                ConversationAnalysis.builder().analysisId("ana-meta").conversationContent(content).build()));
+        when(itemMapper.findByAnalysisId("ana-meta")).thenReturn(List.of());
+        when(eventMapper.findByUserIdAndAnalysisId(1L, "ana-meta")).thenReturn(List.of());
+        when(memoryMapper.findByUserIdAndIds(1L, List.of(77L))).thenReturn(List.of(metaTarget));
+        when(memoryMapper.findByUserId(1L, List.of(MemoryStatus.ACTIVE.name()))).thenReturn(List.of());
         when(priorityService.selectDailyTargets(eq(1L), any(), anyInt(), any())).thenReturn(List.of());
-        when(attemptMapper.maxAttemptNo(55L)).thenReturn(0);
+        when(memoryMapper.findByIdAndUserId(77L, 1L)).thenReturn(Optional.of(metaTarget));
+        when(eventService.recordSignalEvent(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(true);
 
         MemoryAssessmentResult.EvaluationDto eval = new MemoryAssessmentResult.EvaluationDto();
-        eval.setTargetMemoryId(10L);
-        eval.setOutcome(MemoryAssessmentOutcome.PRACTICE_ERROR.name());
-        eval.setIsCorrect(false);
-        eval.setIndependent(false);
-        eval.setHintUsed(false);
-        eval.setScore(20.0);
-        eval.setEvidenceQuote("Yesterday I go to work by bus.");
-        eval.setExpectedResponse("Yesterday I went to work by bus.");
-        eval.setFeedback("过去时间仍用了原形 go");
+        eval.setTargetMemoryId(77L);
+        eval.setOutcome(MemoryAssessmentOutcome.TRANSFER_SUCCESS.name());
+        eval.setScore(92.0);
+        eval.setEvidenceQuote("Yesterday I spent two hours reading.");
         when(llmClient.evaluate(any())).thenReturn(List.of(eval));
 
-        assessmentService.assessAfterAnalysis(1L, "ana-1", "conv-abc");
+        assessmentService.assessAfterAnalysis(1L, "ana-meta");
 
-        ArgumentCaptor<PracticeAttempt> attemptCaptor = ArgumentCaptor.forClass(PracticeAttempt.class);
-        verify(attemptMapper).insert(attemptCaptor.capture());
-        assertFalse(attemptCaptor.getValue().getIsCorrect());
-        assertEquals("Yesterday I go to work by bus.", attemptCaptor.getValue().getUserResponse());
-
-        verify(sessionMapper).completeIfInProgress(session);
-        assertEquals(PracticeSessionStatus.COMPLETED.name(), session.getStatus());
-        assertEquals("ana-1", session.getAnalysisId());
-
+        ArgumentCaptor<MemoryAssessmentLlmClient.AssessmentPromptContext> ctxCaptor =
+                ArgumentCaptor.forClass(MemoryAssessmentLlmClient.AssessmentPromptContext.class);
+        verify(llmClient).evaluate(ctxCaptor.capture());
+        assertTrue(ctxCaptor.getValue().targets().get(0).fromPracticePrompt());
         verify(eventService).recordSignalEvent(
-                eq(10L), eq(1L), eq("ana-1"),
-                eq(EvidenceType.PRACTICE_ERROR), eq("ATTEMPT:55:1"),
-                eq("Yesterday I go to work by bus."), eq("Yesterday I went to work by bus."),
-                any(BigDecimal.class), any(LocalDateTime.class));
-        verify(masteryService).recalculateAndSave(eq(memory), any(LocalDateTime.class));
-        assertEquals(2, memory.getHitCount());
+                eq(77L), eq(1L), eq("ana-meta"), eq(EvidenceType.TRANSFER_SUCCESS),
+                any(), eq("Yesterday I spent two hours reading."), any(), any(), any());
+        verify(masteryService).recalculateAndSave(eq(metaTarget), any(LocalDateTime.class));
+    }
+
+    @Test
+    void chunkedVectorSearchPushesActiveStatusFilterAndCoversLongTail() {
+        WeaknessMemory active = WeaknessMemory.builder()
+                .id(12L).userId(1L).title("on the internet 搭配")
+                .triggerCue("说到网上用 on the internet")
+                .canonicalBad("search from internet")
+                .memoryType(MemoryType.GRAMMAR.name())
+                .pointId("PREP_FIXED")
+                .status(MemoryStatus.ACTIVE.name()).build();
+        String longTranscript = "User: " + "I like sunny weather very much. ".repeat(60)
+                + "\n\nUser: At the end I found great notes on the internet.";
+
+        when(eventMapper.existsByUserIdAndAnalysisIdAndTypes(eq(1L), eq("ana-long"), any())).thenReturn(false);
+        when(analysisMapper.findByAnalysisIdAndUserId("ana-long", 1L)).thenReturn(Optional.of(
+                ConversationAnalysis.builder().analysisId("ana-long").conversationContent(longTranscript).build()));
+        when(itemMapper.findByAnalysisId("ana-long")).thenReturn(List.of());
+        when(eventMapper.findByUserIdAndAnalysisId(1L, "ana-long")).thenReturn(List.of());
+        when(memoryMapper.findByUserId(1L, List.of(MemoryStatus.ACTIVE.name()))).thenReturn(List.of(active));
+        when(vectorServiceProvider.getIfAvailable()).thenReturn(vectorService);
+        when(vectorService.findRelevantMemoryIds(eq(1L), anyString(), eq(Set.of(MemoryStatus.ACTIVE)), anyInt()))
+                .thenReturn(List.of(12L));
+        when(priorityService.selectDailyTargets(eq(1L), any(), anyInt(), any())).thenReturn(List.of());
+        when(llmClient.evaluate(any())).thenReturn(List.of());
+
+        assessmentService.assessAfterAnalysis(1L, "ana-long");
+
+        ArgumentCaptor<String> chunkCaptor = ArgumentCaptor.forClass(String.class);
+        verify(vectorService, org.mockito.Mockito.atLeastOnce())
+                .findRelevantMemoryIds(eq(1L), chunkCaptor.capture(), eq(Set.of(MemoryStatus.ACTIVE)), anyInt());
+        assertTrue(chunkCaptor.getAllValues().stream().anyMatch(c -> c.contains("on the internet")));
     }
 
     @Test
     void rejectsUnknownMemoryIdAndUngroundedQuote() {
         WeaknessMemory memory = WeaknessMemory.builder()
-                .id(10L)
-                .userId(1L)
-                .memoryType(MemoryType.GRAMMAR.name())
-                .pointId("PAST_SIMPLE_DONE")
-                .status(MemoryStatus.ACTIVE.name())
-                .build();
-        when(sessionMapper.findIdsByUserIdAndAnalysisId(1L, "ana-2")).thenReturn(List.of());
+                .id(10L).userId(1L).memoryType(MemoryType.GRAMMAR.name())
+                .pointId("PAST_SIMPLE_DONE").status(MemoryStatus.ACTIVE.name()).build();
+        when(eventMapper.existsByUserIdAndAnalysisIdAndTypes(eq(1L), eq("ana-2"), any())).thenReturn(false);
         when(analysisMapper.findByAnalysisIdAndUserId("ana-2", 1L)).thenReturn(Optional.of(
-                ConversationAnalysis.builder()
-                        .analysisId("ana-2")
-                        .conversationContent("User: Today is sunny and warm.")
-                        .build()));
+                ConversationAnalysis.builder().analysisId("ana-2").conversationContent("User: Today is sunny and warm.").build()));
         when(itemMapper.findByAnalysisId("ana-2")).thenReturn(List.of());
+        when(memoryMapper.findByUserId(1L, List.of(MemoryStatus.ACTIVE.name()))).thenReturn(List.of());
         when(priorityService.selectDailyTargets(eq(1L), any(), anyInt(), any())).thenReturn(List.of(memory));
 
         MemoryAssessmentResult.EvaluationDto unknown = new MemoryAssessmentResult.EvaluationDto();
@@ -197,59 +196,11 @@ class MemoryAssessmentServiceTest {
 
         when(llmClient.evaluate(any())).thenReturn(List.of(unknown, hallucinated));
 
-        assessmentService.assessAfterAnalysis(1L, "ana-2", null);
+        assessmentService.assessAfterAnalysis(1L, "ana-2");
 
         verify(eventService, never()).recordSignalEvent(
                 any(), any(), any(), any(), any(), any(), any(), any(), any());
         verify(masteryService, never()).recalculateAndSave(any(), any());
-    }
-
-    @Test
-    void supportsTwoMemoriesUnderSamePointIdIndependently() {
-        WeaknessMemory m1 = WeaknessMemory.builder()
-                .id(10L).userId(1L).memoryType(MemoryType.GRAMMAR.name())
-                .title("spend + time + doing").pointId("NONFINITE_GERUND")
-                .status(MemoryStatus.ACTIVE.name()).build();
-        WeaknessMemory m2 = WeaknessMemory.builder()
-                .id(11L).userId(1L).memoryType(MemoryType.GRAMMAR.name())
-                .title("look forward to + doing").pointId("NONFINITE_GERUND")
-                .status(MemoryStatus.ACTIVE.name()).build();
-
-        when(sessionMapper.findIdsByUserIdAndAnalysisId(1L, "ana-same-pt")).thenReturn(List.of());
-        when(analysisMapper.findByAnalysisIdAndUserId("ana-same-pt", 1L)).thenReturn(Optional.of(
-                ConversationAnalysis.builder()
-                        .analysisId("ana-same-pt")
-                        .conversationContent("User: I spent two hours reading docs. I look forward to meeting you.")
-                        .build()));
-        when(itemMapper.findByAnalysisId("ana-same-pt")).thenReturn(List.of());
-        when(priorityService.selectDailyTargets(eq(1L), any(), anyInt(), any())).thenReturn(List.of(m1, m2));
-        when(memoryMapper.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(m1));
-        when(memoryMapper.findByIdAndUserId(11L, 1L)).thenReturn(Optional.of(m2));
-        when(eventService.recordSignalEvent(any(), any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(true);
-
-        MemoryAssessmentResult.EvaluationDto e1 = new MemoryAssessmentResult.EvaluationDto();
-        e1.setTargetMemoryId(10L);
-        e1.setOutcome(MemoryAssessmentOutcome.TRANSFER_SUCCESS.name());
-        e1.setScore(92.0);
-        e1.setEvidenceQuote("I spent two hours reading docs.");
-
-        MemoryAssessmentResult.EvaluationDto e2 = new MemoryAssessmentResult.EvaluationDto();
-        e2.setTargetMemoryId(11L);
-        e2.setOutcome(MemoryAssessmentOutcome.TRANSFER_SUCCESS.name());
-        e2.setScore(90.0);
-        e2.setEvidenceQuote("I look forward to meeting you.");
-
-        when(llmClient.evaluate(any())).thenReturn(List.of(e1, e2));
-
-        assessmentService.assessAfterAnalysis(1L, "ana-same-pt", null);
-
-        verify(eventService).recordSignalEvent(
-                eq(10L), eq(1L), eq("ana-same-pt"), eq(EvidenceType.TRANSFER_SUCCESS),
-                any(), eq("I spent two hours reading docs."), any(), any(), any());
-        verify(eventService).recordSignalEvent(
-                eq(11L), eq(1L), eq("ana-same-pt"), eq(EvidenceType.TRANSFER_SUCCESS),
-                any(), eq("I look forward to meeting you."), any(), any(), any());
     }
 
     @Test
@@ -262,23 +213,16 @@ class MemoryAssessmentServiceTest {
                 .id(6L).userId(1L).memoryType(MemoryType.GRAMMAR.name())
                 .title("spend + 时间后误接 to do").pointId("GERUND_AFTER_PREP")
                 .status(MemoryStatus.ACTIVE.name()).build();
-
         ConversationAnalysisItem spendErr = ConversationAnalysisItem.builder()
-                .id(4777L)
-                .analysisId("ana-sibling")
-                .pointId("GERUND_AFTER_PREP")
+                .id(4777L).analysisId("ana-sibling").pointId("GERUND_AFTER_PREP")
                 .originalSentence("Usually I spend thirty minutes to listen to English news.")
                 .suggestion("Usually I spend thirty minutes listening to English news.")
                 .build();
         MemoryEvent hitForM6 = MemoryEvent.builder()
-                .memoryId(6L)
-                .userId(1L)
-                .analysisId("ana-sibling")
-                .analysisItemId(4777L)
-                .eventType(EvidenceType.HIT.name())
-                .build();
+                .memoryId(6L).userId(1L).analysisId("ana-sibling")
+                .analysisItemId(4777L).eventType(EvidenceType.HIT.name()).build();
 
-        when(sessionMapper.findIdsByUserIdAndAnalysisId(1L, "ana-sibling")).thenReturn(List.of());
+        when(eventMapper.existsByUserIdAndAnalysisIdAndTypes(eq(1L), eq("ana-sibling"), any())).thenReturn(false);
         when(analysisMapper.findByAnalysisIdAndUserId("ana-sibling", 1L)).thenReturn(Optional.of(
                 ConversationAnalysis.builder()
                         .analysisId("ana-sibling")
@@ -286,10 +230,11 @@ class MemoryAssessmentServiceTest {
                         .build()));
         when(itemMapper.findByAnalysisId("ana-sibling")).thenReturn(List.of(spendErr));
         when(eventMapper.findByUserIdAndAnalysisId(1L, "ana-sibling")).thenReturn(List.of(hitForM6));
+        when(memoryMapper.findByUserId(1L, List.of(MemoryStatus.ACTIVE.name()))).thenReturn(List.of());
         when(priorityService.selectDailyTargets(eq(1L), any(), anyInt(), any())).thenReturn(List.of(m4, m6));
         when(llmClient.evaluate(any())).thenReturn(List.of());
 
-        assessmentService.assessAfterAnalysis(1L, "ana-sibling", null);
+        assessmentService.assessAfterAnalysis(1L, "ana-sibling");
 
         ArgumentCaptor<MemoryAssessmentLlmClient.AssessmentPromptContext> ctxCaptor =
                 ArgumentCaptor.forClass(MemoryAssessmentLlmClient.AssessmentPromptContext.class);
@@ -308,79 +253,12 @@ class MemoryAssessmentServiceTest {
     }
 
     @Test
-    void missingSourceConversationIdDoesNotGuessUnboundSessions() {
-        when(sessionMapper.findIdsByUserIdAndAnalysisId(1L, "ana-3")).thenReturn(List.of());
-        when(analysisMapper.findByAnalysisIdAndUserId("ana-3", 1L)).thenReturn(Optional.of(
-                ConversationAnalysis.builder()
-                        .analysisId("ana-3")
-                        .conversationContent("User: I love coffee.")
-                        .build()));
-        when(itemMapper.findByAnalysisId("ana-3")).thenReturn(List.of());
-        when(priorityService.selectDailyTargets(eq(1L), any(), anyInt(), any())).thenReturn(List.of());
+    void alreadyAssessedAnalysisIdIsSkippedIdempotentlyForFreeChat() {
+        when(eventMapper.existsByUserIdAndAnalysisIdAndTypes(eq(1L), eq("ana-done"), any())).thenReturn(true);
 
-        assessmentService.assessAfterAnalysis(1L, "ana-3", null);
-
-        verify(sessionMapper, never()).findInProgressByUserIdAndSourceConversation(any(), any());
-        verify(sessionMapper, never()).completeIfInProgress(any());
-        verify(attemptMapper, never()).insert(any());
-    }
-
-    @Test
-    void alreadyAssessedAnalysisIdIsSkippedIdempotently() {
-        when(sessionMapper.findIdsByUserIdAndAnalysisId(1L, "ana-done")).thenReturn(List.of(55L));
-
-        assessmentService.assessAfterAnalysis(1L, "ana-done", "conv-abc");
+        assessmentService.assessAfterAnalysis(1L, "ana-done");
 
         verify(analysisMapper, never()).findByAnalysisIdAndUserId(any(), any());
         verify(llmClient, never()).evaluate(any());
-        verify(attemptMapper, never()).insert(any());
-    }
-
-    @Test
-    void concurrentDuplicateCompletionSkipsAttemptAndEvent() {
-        WeaknessMemory memory = WeaknessMemory.builder()
-                .id(10L)
-                .userId(1L)
-                .memoryType(MemoryType.GRAMMAR.name())
-                .pointId("PAST_SIMPLE_DONE")
-                .status(MemoryStatus.PRACTICING.name())
-                .build();
-        PracticeSession session = PracticeSession.builder()
-                .id(88L)
-                .userId(1L)
-                .memoryId(10L)
-                .targetPointId("PAST_SIMPLE_DONE")
-                .status(PracticeSessionStatus.IN_PROGRESS.name())
-                .sourceConversationId("conv-race")
-                .totalAttempts(0)
-                .correctAttempts(0)
-                .build();
-
-        when(sessionMapper.findIdsByUserIdAndAnalysisId(1L, "ana-race")).thenReturn(List.of());
-        when(analysisMapper.findByAnalysisIdAndUserId("ana-race", 1L)).thenReturn(Optional.of(
-                ConversationAnalysis.builder()
-                        .analysisId("ana-race")
-                        .conversationContent("User: Yesterday I went home early.")
-                        .build()));
-        when(sessionMapper.findInProgressByUserIdAndSourceConversation(1L, "conv-race"))
-                .thenReturn(List.of(session));
-        when(sessionMapper.completeIfInProgress(session)).thenReturn(0);
-        when(itemMapper.findByAnalysisId("ana-race")).thenReturn(List.of());
-        when(memoryMapper.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(memory));
-        when(priorityService.selectDailyTargets(eq(1L), any(), anyInt(), any())).thenReturn(List.of());
-
-        MemoryAssessmentResult.EvaluationDto eval = new MemoryAssessmentResult.EvaluationDto();
-        eval.setTargetMemoryId(10L);
-        eval.setOutcome(MemoryAssessmentOutcome.TRANSFER_SUCCESS.name());
-        eval.setScore(95.0);
-        eval.setEvidenceQuote("Yesterday I went home early.");
-        when(llmClient.evaluate(any())).thenReturn(List.of(eval));
-
-        assessmentService.assessAfterAnalysis(1L, "ana-race", "conv-race");
-
-        verify(attemptMapper, never()).insert(any());
-        verify(eventService, never()).recordSignalEvent(
-                any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(masteryService, never()).recalculateAndSave(any(), any());
     }
 }

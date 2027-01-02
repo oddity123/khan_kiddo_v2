@@ -12,6 +12,7 @@ import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingMatch;
 import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingStore;
+import dev.langchain4j.store.embedding.filter.Filter;
 import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -26,7 +27,7 @@ import java.util.*;
 /**
  * 语义微习惯向量同步与检索服务（仅管理 learner_memories 集合）。
  * <p>
- * 确定性 UUID：更新时原地覆盖，状态流转为 ARCHIVED/MASTERED/SUPERSEDED 或删除时直接 remove（0 Embedding 调用）。
+ * 确定性 UUID：更新时原地覆盖，状态流转为 ARCHIVED 或删除时直接 remove（0 Embedding 调用）。
  */
 @Slf4j
 @Service
@@ -40,7 +41,7 @@ public class LearnerMemoryVectorService {
     private static final Set<MemoryStatus> INDEXABLE_STATUSES = EnumSet.of(
             MemoryStatus.NEW,
             MemoryStatus.ACTIVE,
-            MemoryStatus.PRACTICING);
+            MemoryStatus.MASTERED);
 
     private final EmbeddingModel embeddingModel;
     private final EmbeddingStore<TextSegment> embeddingStore;
@@ -112,18 +113,34 @@ public class LearnerMemoryVectorService {
     }
 
     public List<Long> findRelevantMemoryIds(Long userId, String queryText, int limit) {
+        return findRelevantMemoryIds(userId, queryText, null, limit);
+    }
+
+    public List<Long> findRelevantMemoryIds(
+            Long userId,
+            String queryText,
+            Set<MemoryStatus> statuses,
+            int limit) {
         if (userId == null || !StringUtils.hasText(queryText)) {
             return List.of();
         }
         int maxResults = limit > 0 ? limit : Math.max(1, properties.getVectorRetrievalMaxResults());
         try {
             Embedding queryEmbedding = embeddingModel.embed(queryText.trim()).content();
+            Filter filter = MetadataFilterBuilder.metadataKey(RagMetadataKeys.USER_ID)
+                    .isEqualTo(String.valueOf(userId));
+            if (!CollectionUtils.isEmpty(statuses)) {
+                List<String> statusValues = statuses.stream()
+                        .map(Enum::name)
+                        .toList();
+                filter = filter.and(MetadataFilterBuilder.metadataKey(META_STATUS)
+                        .isIn(statusValues));
+            }
             EmbeddingSearchRequest request = EmbeddingSearchRequest.builder()
                     .queryEmbedding(queryEmbedding)
                     .maxResults(maxResults)
                     .minScore(properties.getVectorRetrievalMinScore())
-                    .filter(MetadataFilterBuilder.metadataKey(RagMetadataKeys.USER_ID)
-                            .isEqualTo(String.valueOf(userId)))
+                    .filter(filter)
                     .build();
             List<EmbeddingMatch<TextSegment>> matches = embeddingStore.search(request).matches();
             if (CollectionUtils.isEmpty(matches)) {

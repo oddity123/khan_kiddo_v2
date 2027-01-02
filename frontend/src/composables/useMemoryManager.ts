@@ -5,7 +5,7 @@ import {deleteMemory, getMemoryDetail, listMemories, updateMemoryStatus} from '@
 import type {MemoryDetailResponse, MemoryItem, MemoryStatus} from '@/types/memory'
 import {getErrorMessage} from '@/utils/error'
 
-export type MemoryFilterKey = 'ALL' | 'ACTIVE' | 'PRACTICING' | 'NEW' | 'MASTERED' | 'ARCHIVED'
+export type MemoryFilterKey = 'ALL' | 'ACTIVE' | 'NEW' | 'MASTERED' | 'ARCHIVED'
 
 export function useMemoryManager() {
   const loading = ref(false)
@@ -26,9 +26,8 @@ export function useMemoryManager() {
   })
 
   const totalCount = computed(() =>
-      Object.entries(countsByStatus.value)
-          .filter(([status]) => status !== 'SUPERSEDED')
-          .reduce((sum, [, count]) => sum + (count || 0), 0),
+      Object.values(countsByStatus.value)
+          .reduce((sum, count) => sum + (count || 0), 0),
   )
 
   async function loadMemories() {

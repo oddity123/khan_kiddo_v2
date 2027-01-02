@@ -51,7 +51,6 @@ public class MemoryPriorityService {
                 userId,
                 List.of(
                         MemoryStatus.ACTIVE.name(),
-                        MemoryStatus.PRACTICING.name(),
                         MemoryStatus.MASTERED.name()));
         if (CollectionUtils.isEmpty(candidates)) {
             return List.of();

@@ -9,7 +9,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
         "com.khankiddo.learning.mapper",
         "com.khankiddo.learning.extensionconnect",
         "com.khankiddo.learning.analysistask",
-        "com.khankiddo.learning.memory.mapper"
+        "com.khankiddo.learning.memory.mapper",
+        "com.khankiddo.learning.ai.grammar"
 })
 public class KhanKiddoLearningApplication {
 

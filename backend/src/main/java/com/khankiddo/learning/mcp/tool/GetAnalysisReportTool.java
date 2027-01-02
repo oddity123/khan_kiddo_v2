@@ -5,8 +5,12 @@ import com.khankiddo.learning.config.McpProperties;
 import com.khankiddo.learning.dto.conversation.ConversationAnalysisDetailDto;
 import com.khankiddo.learning.exception.BadRequestException;
 import com.khankiddo.learning.mcp.McpAnalysisReportFormatter;
+import com.khankiddo.learning.memory.dto.AnalysisMemoryInsightsResponse;
+import com.khankiddo.learning.memory.service.MemoryInsightService;
+import com.khankiddo.learning.security.SecurityUtils;
 import com.khankiddo.learning.service.conversation.ConversationAnalysisService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -14,11 +18,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class GetAnalysisReportTool implements McpTool {
 
     private final ConversationAnalysisService conversationAnalysisService;
+    private final MemoryInsightService memoryInsightService;
     private final McpAnalysisReportFormatter reportFormatter;
     private final McpProperties mcpProperties;
 
@@ -77,6 +83,12 @@ public class GetAnalysisReportTool implements McpTool {
                 ? Math.max(1, Math.min(arguments.get("maxSentenceItems").asInt(), 50))
                 : mcpProperties.getMaxDetailItems();
         ConversationAnalysisDetailDto detail = conversationAnalysisService.getDetail(analysisId);
-        return reportFormatter.formatDetail(detail, maxItems);
+        AnalysisMemoryInsightsResponse insights = null;
+        try {
+            insights = memoryInsightService.getAnalysisInsights(SecurityUtils.requireUserId(), analysisId);
+        } catch (Exception ex) {
+            log.debug("MCP memory insights skipped analysisId={}: {}", analysisId, ex.getMessage());
+        }
+        return reportFormatter.formatDetail(detail, maxItems, insights);
     }
 }

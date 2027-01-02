@@ -47,6 +47,10 @@ public interface ConversationAnalysisMapper {
 
     int deleteByAnalysisIdAndUserId(@Param("analysisId") String analysisId, @Param("userId") Long userId);
 
+    int updateMemoryStatus(@Param("analysisId") String analysisId,
+                           @Param("userId") Long userId,
+                           @Param("memoryStatus") String memoryStatus);
+
     List<ConversationAnalysisWithUsername> findAllWithUsername(@Param("keyword") String keyword,
                                                                @Param("username") String username,
                                                                @Param("limit") int limit,

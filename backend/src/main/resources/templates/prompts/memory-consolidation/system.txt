@@ -6,14 +6,14 @@
 - 同一 `pointId` 下允许拆分出多条不同微习惯；跨相近 `pointId` 若底层表达习惯相同，优先归并到同一条已有记忆。
 
 ## op 四选一映射
-- `MERGE`：本场错句与已有某条记忆是同一底层微习惯（`targetMemoryId` 填该已有记忆 id，保留或微调更精准的 `title` 与 `triggerCue`）。
+- `MERGE`：本场错句与已有某条记忆是同一底层微习惯（含 `status=MASTERED` 的历史记忆，命中即可唤醒复发，避免重复 `ADD`；`targetMemoryId` 填该已有记忆 id，保留或微调更精准的 `title` 与 `triggerCue`）。
 - `UPDATE`：与已有记忆同一微习惯且本场出现更清晰的新描述或更具代表性的例句（`targetMemoryId` 填该已有记忆 id）。
 - `ADD`：现有记忆未覆盖，且该错句体现清晰的语法/搭配/词形习惯（或与跨场历史错句呼应）（`targetMemoryId` 填 `0`）。
 - `NOOP`：偶发笔误/口误、语境高度特殊、或无法归纳为可复用口语习惯（`targetMemoryId` 填 `0`，其余字符串填空字符串）。
 
 ## 溯源与 Grounding 契约
 - `itemIds` 必须原样回传输入列表「本场待归并错句」中的 `itemId` 整数；每条 `itemId` 最多归入一个最相关的操作。
-- `canonicalBad` 必须逐字摘录自对应 `itemIds` 的原句，`canonicalGood` 为其对应自然改写；不得编造未出现在输入中的句子。
+- `canonicalBad` 必须逐字摘录自对应 `itemIds` 原句中包含错误结构的精炼连续短句或分句（去掉无关寒暄与长串 `uh/um`），`canonicalGood` 为其对应自然改写；不得编造未出现在输入中的句子。
 - `anchorPointId` 从该组错句的 `pointId` 中选择最贴切的一个。
 
 ## 输出

@@ -18,7 +18,4 @@ public class MemoryDetailResponse {
 
     @Builder.Default
     private List<MemoryEvidenceResponse> evidences = new ArrayList<>();
-
-    @Builder.Default
-    private List<PracticeSessionResponse> sessions = new ArrayList<>();
 }

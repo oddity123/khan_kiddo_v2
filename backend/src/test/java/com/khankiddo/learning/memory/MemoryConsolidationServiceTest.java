@@ -56,8 +56,6 @@ class MemoryConsolidationServiceTest {
 
     @BeforeEach
     void clean() {
-        jdbcTemplate.update("DELETE FROM practice_attempt");
-        jdbcTemplate.update("DELETE FROM practice_session");
         jdbcTemplate.update("DELETE FROM memory_event");
         jdbcTemplate.update("DELETE FROM weakness_memory");
         jdbcTemplate.update("DELETE FROM conversation_analysis_item");
@@ -219,6 +217,43 @@ class MemoryConsolidationServiceTest {
                 memoryMapper.findByIdAndUserId(oldLow.getId(), 3L).orElseThrow().getStatus());
         assertEquals(MemoryStatus.ACTIVE.name(),
                 memoryMapper.findByIdAndUserId(recentHigh.getId(), 3L).orElseThrow().getStatus());
+    }
+
+    @Test
+    void acceptsCleanSubstringCanonicalBadAndReactivatesMasteredMemory() {
+        LocalDateTime t1 = LocalDateTime.now().minusDays(2);
+        WeaknessMemory mastered = WeaknessMemory.builder()
+                .userId(4L).title("internet 前误用介词 from").triggerCue("说到网上用 on the internet")
+                .memoryType("GRAMMAR").familyId("FAM_PREPOSITION").pointId("PREP_FIXED")
+                .status(MemoryStatus.MASTERED.name()).hitCount(1).recentHitCount(1)
+                .practicedCount(0).correctCount(3).masteryLevel(new java.math.BigDecimal("100.00"))
+                .consecutiveCorrect(3).firstSeenAt(t1).lastSeenAt(t1).build();
+        memoryMapper.insert(mastered);
+
+        String longAsr = "So uh let's um start talk about this topic and maybe search for information from internet um yeah";
+        insertAnalysis(4L, "ana-sub", LocalDateTime.now(), List.of(
+                item("ana-sub", 1L, longAsr, "PREP_FIXED", "search for information on the internet")));
+        Long itemId = itemMapper.findByAnalysisId("ana-sub").get(0).getId();
+
+        when(llmClient.consolidate(any())).thenReturn(List.of(
+                OperationDto.builder()
+                        .op("UPDATE")
+                        .targetMemoryId(mastered.getId())
+                        .title("internet 前误用介词 from")
+                        .triggerCue("说到网上用 on the internet")
+                        .anchorPointId("PREP_FIXED")
+                        .itemIds(List.of(itemId))
+                        .canonicalBad("information from internet")
+                        .canonicalGood("information on the internet")
+                        .build()));
+
+        consolidationService.consolidateAnalysis(4L, "ana-sub");
+
+        WeaknessMemory awakened = memoryMapper.findByIdAndUserId(mastered.getId(), 4L).orElseThrow();
+        assertEquals(MemoryStatus.ACTIVE.name(), awakened.getStatus());
+        assertEquals("information from internet", awakened.getCanonicalBad());
+        assertEquals("information on the internet", awakened.getCanonicalGood());
+        assertEquals(0, awakened.getConsecutiveCorrect());
     }
 
     private void insertAnalysis(

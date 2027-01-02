@@ -78,6 +78,8 @@ class McpControllerTest {
 
     @BeforeEach
     void setUp() {
+        jdbcTemplate.update("DELETE FROM memory_event");
+        jdbcTemplate.update("DELETE FROM weakness_memory");
         jdbcTemplate.update("DELETE FROM product_funnel_event");
         jdbcTemplate.update("DELETE FROM conversation_analysis_task");
         jdbcTemplate.update("DELETE FROM conversation_analysis");
@@ -159,11 +161,12 @@ class McpControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.result.tools.length()").value(4))
+                .andExpect(jsonPath("$.result.tools.length()").value(5))
                 .andExpect(jsonPath("$.result.tools[0].name").value("get_analysis_report"))
                 .andExpect(jsonPath("$.result.tools[1].name").value("get_analysis_task_status"))
-                .andExpect(jsonPath("$.result.tools[2].name").value("list_recent_analyses"))
-                .andExpect(jsonPath("$.result.tools[3].name").value("submit_conversation_analysis"));
+                .andExpect(jsonPath("$.result.tools[2].name").value("get_weakness_memories"))
+                .andExpect(jsonPath("$.result.tools[3].name").value("list_recent_analyses"))
+                .andExpect(jsonPath("$.result.tools[4].name").value("submit_conversation_analysis"));
     }
 
     @Test
@@ -308,6 +311,46 @@ class McpControllerTest {
                 .andExpect(jsonPath("$.result.isError").value(false))
                 .andExpect(jsonPath("$.result.structuredContent.total").value(1))
                 .andExpect(jsonPath("$.result.structuredContent.records[0].analysisId").value(analysisId));
+    }
+
+    @Test
+    void getWeaknessMemoriesToolReturnsUserMemoriesAndFocus() throws Exception {
+        String token = registerAndLogin("mcp_mem_user");
+        Long userId = jdbcTemplate.queryForObject(
+                "SELECT id FROM users WHERE username = ?", Long.class, "mcp_mem_user");
+        jdbcTemplate.update("""
+                INSERT INTO weakness_memory
+                (user_id, title, trigger_cue, canonical_bad, canonical_good, memory_type, family_id, point_id,
+                 status, hit_count, recent_hit_count, practiced_count, correct_count, mastery_level,
+                 consecutive_correct, first_seen_at, last_seen_at)
+                VALUES (?, ?, ?, ?, ?, 'GRAMMAR', 'FAM_TENSE', 'PAST_SIMPLE_DONE',
+                        'ACTIVE', 3, 3, 0, 1, 45.00, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                userId,
+                "叙述过去经历时滑回原形",
+                "看到 yesterday 先改过去式",
+                "Yesterday I go home.",
+                "Yesterday I went home.");
+
+        mockMvc.perform(post("/api/mcp")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "jsonrpc": "2.0",
+                                  "id": 9,
+                                  "method": "tools/call",
+                                  "params": {
+                                    "name": "get_weakness_memories",
+                                    "arguments": { "limit": 5 }
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.isError").value(false))
+                .andExpect(jsonPath("$.result.structuredContent.memories[0].title").value("叙述过去经历时滑回原形"))
+                .andExpect(jsonPath("$.result.structuredContent.memories[0].triggerCue").value("看到 yesterday 先改过去式"))
+                .andExpect(jsonPath("$.result.structuredContent.recommendedFocus.title").value("叙述过去经历时滑回原形"));
     }
 
     private ConversationAnalysisDetailDto sampleDetail(String analysisId) {

@@ -70,7 +70,7 @@ class MemoryInsightServiceTest {
         WeaknessMemory transferMem = WeaknessMemory.builder()
                 .userId(10L).title("一般过去时不规则动词").triggerCue("有 yesterday 检查动词变形")
                 .memoryType("GRAMMAR").familyId("FAM_TENSE").pointId("PAST_SIMPLE_DONE")
-                .status(MemoryStatus.PRACTICING.name()).hitCount(2).recentHitCount(2)
+                .status(MemoryStatus.ACTIVE.name()).hitCount(2).recentHitCount(2)
                 .practicedCount(1).correctCount(1).masteryLevel(BigDecimal.valueOf(60))
                 .consecutiveCorrect(1).firstSeenAt(t1).lastSeenAt(t1).build();
         memoryMapper.insert(relapseMem);
@@ -85,6 +85,7 @@ class MemoryInsightServiceTest {
 
         AnalysisMemoryInsightsResponse res = insightService.getAnalysisInsights(10L, "ana-curr");
 
+        assertEquals("DONE", res.getMemoryStatus());
         assertEquals(1, res.getRelapses().size());
         assertFalse(res.getRelapses().get(0).isFirstTime());
         assertEquals("Last week I spend time to code.",

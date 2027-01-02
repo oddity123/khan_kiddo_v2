@@ -11,6 +11,7 @@ import com.khankiddo.learning.dto.conversation.EducationalSummaryOverallDto;
 import com.khankiddo.learning.dto.conversation.EducationalSummaryReportDto;
 import com.khankiddo.learning.dto.conversation.EducationalSummaryStatsDto;
 import com.khankiddo.learning.dto.conversation.PerformanceDimensionScoresDto;
+import com.khankiddo.learning.memory.dto.AnalysisMemoryInsightsResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
@@ -37,6 +38,13 @@ public class McpAnalysisReportFormatter {
     }
 
     public Map<String, Object> formatDetail(ConversationAnalysisDetailDto detail, int maxSentenceItems) {
+        return formatDetail(detail, maxSentenceItems, null);
+    }
+
+    public Map<String, Object> formatDetail(
+            ConversationAnalysisDetailDto detail,
+            int maxSentenceItems,
+            AnalysisMemoryInsightsResponse memoryInsights) {
         int cap = Math.max(1, Math.min(maxSentenceItems, 50));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("analysisId", detail.getAnalysisId());
@@ -77,6 +85,34 @@ public class McpAnalysisReportFormatter {
         out.put("growthCardsCount", CollectionUtils.isEmpty(detail.getGrowthCards())
                 ? 0
                 : detail.getGrowthCards().size());
+        if (memoryInsights != null) {
+            out.put("memoryStatus", memoryInsights.getMemoryStatus());
+            if (!CollectionUtils.isEmpty(memoryInsights.getRelapses())
+                    || !CollectionUtils.isEmpty(memoryInsights.getTransfers())) {
+                Map<String, Object> insightsMap = new LinkedHashMap<>();
+                insightsMap.put("relapses", memoryInsights.getRelapses().stream().map(r -> {
+                    Map<String, Object> rm = new LinkedHashMap<>();
+                    rm.put("memoryId", r.getMemoryId());
+                    rm.put("title", r.getTitle());
+                    rm.put("triggerCue", r.getTriggerCue());
+                    rm.put("status", r.getStatus());
+                    rm.put("hitCount", r.getHitCount());
+                    rm.put("firstTime", r.isFirstTime());
+                    rm.put("masteryLevel", r.getMasteryLevel());
+                    return rm;
+                }).toList());
+                insightsMap.put("transfers", memoryInsights.getTransfers().stream().map(t -> {
+                    Map<String, Object> tm = new LinkedHashMap<>();
+                    tm.put("memoryId", t.getMemoryId());
+                    tm.put("title", t.getTitle());
+                    tm.put("eventType", t.getEventType());
+                    tm.put("quote", t.getQuote());
+                    tm.put("masteryLevel", t.getMasteryLevel());
+                    return tm;
+                }).toList());
+                out.put("memoryInsights", insightsMap);
+            }
+        }
         return out;
     }
 

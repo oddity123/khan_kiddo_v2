@@ -59,16 +59,23 @@ class LearnerMemoryVectorServiceTest {
     }
 
     @Test
-    void removesArchivedOrMasteredMemoryWithoutCallingEmbeddingModel() {
-        String expectedId = LearnerMemoryVectorService.deterministicPointId(99L);
+    void upsertsActiveAndMasteredMemoryAndRemovesArchivedWithoutEmbedding() {
+        String archivedId = LearnerMemoryVectorService.deterministicPointId(99L);
+        Embedding fakeEmbedding = Embedding.from(new float[]{0.1f, 0.2f});
+        when(embeddingModel.embed(any(TextSegment.class))).thenReturn(Response.from(fakeEmbedding));
 
         service.syncAfterChange(WeaknessMemory.builder()
                 .id(99L).userId(7L).status(MemoryStatus.ARCHIVED.name()).build());
-        service.syncAfterChange(WeaknessMemory.builder()
-                .id(99L).userId(7L).status(MemoryStatus.MASTERED.name()).build());
         service.remove(99L);
-
         verify(embeddingModel, never()).embed(any(TextSegment.class));
-        verify(embeddingStore, org.mockito.Mockito.times(3)).remove(expectedId);
+        verify(embeddingStore, times(2)).remove(archivedId);
+
+        service.syncAfterChange(WeaknessMemory.builder()
+                .id(100L).userId(7L).title("已掌握微习惯").status(MemoryStatus.MASTERED.name()).build());
+        verify(embeddingModel, times(1)).embed(any(TextSegment.class));
+        verify(embeddingStore).addAll(
+                eq(List.of(LearnerMemoryVectorService.deterministicPointId(100L))),
+                eq(List.of(fakeEmbedding)),
+                any());
     }
 }

@@ -1,11 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  PENDING_PRACTICE_SESSIONS_KEY,
-  bindPendingPracticeSession,
-  clearPendingPracticeSessions,
-  markDailyPracticed,
-} from '../src/background/dailyPractice.ts'
+import {markDailyPracticed} from '../src/background/dailyPractice.ts'
 
 function setupMockEnv() {
   const store = {
@@ -43,14 +38,7 @@ function setupMockEnv() {
       return {
         ok: true,
         status: 200,
-        text: async () => JSON.stringify({sessionIds: [101, 102]}),
-      }
-    }
-    if (String(url).endsWith('/api/practice/sessions/bind-conversation')) {
-      return {
-        ok: true,
-        status: 200,
-        text: async () => JSON.stringify({boundCount: 2}),
+        text: async () => JSON.stringify({practicedMemoryIds: [11, 22]}),
       }
     }
     return {ok: true, status: 200, text: async () => '{}'}
@@ -59,48 +47,18 @@ function setupMockEnv() {
   return {store, requests}
 }
 
-test('saves pending practice sessions when injected on new chat tab and binds before analysis', async () => {
-  const {store, requests} = setupMockEnv()
+test('marks daily practiced memoryIds directly without session binding', async () => {
+  const {requests} = setupMockEnv()
 
   const markRes = await markDailyPracticed('http://localhost:8080', {
     memoryIds: [11, 22],
-    sourceConversationId: null,
-    tabId: 42,
-    practiceType: 'SCENARIO',
   })
 
   assert.equal(markRes.ok, true)
-  assert.deepEqual(markRes.sessionIds, [101, 102])
-  assert.ok(store[PENDING_PRACTICE_SESSIONS_KEY]['42'])
-  assert.deepEqual(store[PENDING_PRACTICE_SESSIONS_KEY]['42'].sessionIds, [101, 102])
-
-  await bindPendingPracticeSession('http://localhost:8080', 42, 'conv-new-99')
-
-  const bindReq = requests.find((r) => r.url.endsWith('/api/practice/sessions/bind-conversation'))
-  assert.ok(bindReq)
-  assert.deepEqual(JSON.parse(String(bindReq.init.body)), {
-    sessionIds: [101, 102],
-    sourceConversationId: 'conv-new-99',
+  assert.deepEqual(markRes.practicedMemoryIds, [11, 22])
+  assert.equal(requests.length, 1)
+  assert.ok(requests[0].url.endsWith('/api/practice/daily/mark-practiced'))
+  assert.deepEqual(JSON.parse(String(requests[0].init.body)), {
+    memoryIds: [11, 22],
   })
-  assert.equal(store[PENDING_PRACTICE_SESSIONS_KEY]['42'], undefined)
-})
-
-test('drops expired pending sessions and clears on revoke', async () => {
-  const {store, requests} = setupMockEnv()
-  store[PENDING_PRACTICE_SESSIONS_KEY] = {
-    '8': {
-      sessionIds: [300],
-      injectedAt: new Date(Date.now() - 13 * 60 * 60 * 1000).toISOString(),
-    },
-    '9': {
-      sessionIds: [301],
-      injectedAt: new Date().toISOString(),
-    },
-  }
-
-  await bindPendingPracticeSession('http://localhost:8080', 8, 'conv-old')
-  assert.equal(requests.length, 0)
-
-  await clearPendingPracticeSessions()
-  assert.equal(store[PENDING_PRACTICE_SESSIONS_KEY], undefined)
 })

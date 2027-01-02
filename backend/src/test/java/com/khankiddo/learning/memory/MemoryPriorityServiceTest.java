@@ -48,7 +48,7 @@ class MemoryPriorityServiceTest {
         LocalDateTime now = LocalDateTime.of(2026, 11, 23, 12, 0);
         WeaknessMemory m1 = memory(1L, "PAST_SIMPLE_DONE", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 4, 10, null);
         WeaknessMemory m2 = memory(2L, "NOUN_CLAUSE_ORDER", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 3, 20, null);
-        WeaknessMemory m3 = memory(3L, "PLURAL_COUNTABLE", MemoryType.GRAMMAR, MemoryStatus.PRACTICING, 2, 30, null);
+        WeaknessMemory m3 = memory(3L, "PLURAL_COUNTABLE", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 2, 30, null);
         WeaknessMemory dueMastered = memory(4L, "ARTICLE_A_AN", MemoryType.GRAMMAR,
                 MemoryStatus.MASTERED, 1, 90, now.minusHours(1));
         WeaknessMemory futureMastered = memory(5L, "SVA_THIRD_PERSON", MemoryType.GRAMMAR,
@@ -100,13 +100,12 @@ class MemoryPriorityServiceTest {
     void filtersHistoricalNonMemoryTrackableRowsFromDailyTargets() {
         LocalDateTime now = LocalDateTime.of(2026, 11, 24, 12, 0);
         WeaknessMemory structureOther = memory(1L, "STRUCTURE_OTHER", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 15, 0, null);
-        WeaknessMemory collocation = memory(2L, "COLLOCATION", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 12, 0, null);
         WeaknessMemory looseAnd = memory(3L, "SENTENCE_LOOSE_AND", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 10, 0, null);
         WeaknessMemory unclassified = memory(4L, "UNCLASSIFIED", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 8, 0, null);
         WeaknessMemory grammar = memory(5L, "PAST_SIMPLE_DONE", MemoryType.GRAMMAR, MemoryStatus.ACTIVE, 2, 0, null);
 
         when(memoryMapper.findByUserId(eq(1L), any()))
-                .thenReturn(List.of(structureOther, collocation, looseAnd, unclassified, grammar));
+                .thenReturn(List.of(structureOther, looseAnd, unclassified, grammar));
 
         List<WeaknessMemory> selected = priorityService.selectDailyTargets(1L, Set.of(), 3, now);
 

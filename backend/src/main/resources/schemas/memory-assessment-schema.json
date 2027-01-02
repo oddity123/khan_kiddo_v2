@@ -16,10 +16,9 @@
             "enum": [
               "TRANSFER_SUCCESS",
               "PROMPTED_CORRECT",
-              "PRACTICE_ERROR",
               "NO_OPPORTUNITY"
             ],
-            "description": "TRANSFER_SUCCESS=独立自然正确；PROMPTED_CORRECT=经提示或重塑后正确；PRACTICE_ERROR=仍出现该错；NO_OPPORTUNITY=本场无足够证据"
+            "description": "TRANSFER_SUCCESS=独立自然正确；PROMPTED_CORRECT=经提示或重塑后正确；NO_OPPORTUNITY=本场无足够证据"
           },
           "isCorrect": {
             "type": "boolean",

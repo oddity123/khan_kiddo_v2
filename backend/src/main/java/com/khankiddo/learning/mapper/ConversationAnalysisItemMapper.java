@@ -48,6 +48,10 @@ public interface ConversationAnalysisItemMapper {
                                                              @Param("limit") int limit,
                                                              @Param("excludeAnalysisId") String excludeAnalysisId);
 
+    List<ConversationAnalysisItem> searchByUserIdAndKeywords(@Param("userId") Long userId,
+                                                             @Param("keywords") List<String> keywords,
+                                                             @Param("limit") int limit);
+
     long countDistinctErrorSentencesByUserIdAndDays(@Param("userId") Long userId,
                                                     @Param("days") Integer days);
 

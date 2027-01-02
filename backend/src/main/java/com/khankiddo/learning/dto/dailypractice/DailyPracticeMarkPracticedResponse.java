@@ -15,5 +15,5 @@ import java.util.List;
 public class DailyPracticeMarkPracticedResponse {
 
     @Builder.Default
-    private List<Long> sessionIds = new ArrayList<>();
+    private List<Long> practicedMemoryIds = new ArrayList<>();
 }

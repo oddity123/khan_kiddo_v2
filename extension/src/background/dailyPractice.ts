@@ -4,14 +4,6 @@ import type {
   MarkDailyPracticedResponse,
 } from '../shared/protocol.ts'
 
-export const PENDING_PRACTICE_SESSIONS_KEY = 'kk.extension.practiceSession.pendingByTab'
-const PENDING_SESSION_TTL_MS = 12 * 60 * 60 * 1000
-
-interface PendingPracticeSessionEntry {
-  sessionIds: number[]
-  injectedAt: string
-}
-
 interface ApiErrorBody {
   message?: string
 }
@@ -25,7 +17,7 @@ interface RecommendBody {
 }
 
 interface MarkPracticedBody {
-  sessionIds?: number[]
+  practicedMemoryIds?: number[]
 }
 
 async function apiFetch<T>(
@@ -59,84 +51,6 @@ async function apiFetch<T>(
     throw new Error(message)
   }
   return body as T
-}
-
-async function loadPendingMap(): Promise<Record<string, PendingPracticeSessionEntry>> {
-  const stored = await chrome.storage.local.get(PENDING_PRACTICE_SESSIONS_KEY)
-  const raw = stored[PENDING_PRACTICE_SESSIONS_KEY]
-  if (!raw || typeof raw !== 'object') {
-    return {}
-  }
-  const now = Date.now()
-  const cleaned: Record<string, PendingPracticeSessionEntry> = {}
-  for (const [key, entry] of Object.entries(raw as Record<string, unknown>)) {
-    if (!entry || typeof entry !== 'object') {
-      continue
-    }
-    const typed = entry as PendingPracticeSessionEntry
-    const ts = Date.parse(typed.injectedAt)
-    if (
-      Array.isArray(typed.sessionIds) &&
-      typed.sessionIds.length > 0 &&
-      Number.isFinite(ts) &&
-      now - ts <= PENDING_SESSION_TTL_MS
-    ) {
-      cleaned[key] = typed
-    }
-  }
-  return cleaned
-}
-
-async function savePendingForTab(tabId: number, sessionIds: number[]): Promise<void> {
-  const map = await loadPendingMap()
-  map[String(tabId)] = {
-    sessionIds,
-    injectedAt: new Date().toISOString(),
-  }
-  await chrome.storage.local.set({[PENDING_PRACTICE_SESSIONS_KEY]: map})
-}
-
-export async function clearPendingPracticeSessions(): Promise<void> {
-  await chrome.storage.local.remove(PENDING_PRACTICE_SESSIONS_KEY)
-}
-
-export async function bindPendingPracticeSession(
-  webOrigin: string,
-  tabId: number,
-  sourceConversationId: string,
-): Promise<void> {
-  const convId = sourceConversationId.trim()
-  if (!convId || !Number.isFinite(tabId)) {
-    return
-  }
-  const map = await loadPendingMap()
-  const key = String(tabId)
-  const entry = map[key]
-  if (!entry || entry.sessionIds.length === 0) {
-    return
-  }
-  const credential = await loadCredential()
-  if (!credential?.token) {
-    return
-  }
-  try {
-    await apiFetch<unknown>(
-      webOrigin,
-      '/api/practice/sessions/bind-conversation',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          sessionIds: entry.sessionIds,
-          sourceConversationId: convId,
-        }),
-      },
-      credential.token,
-    )
-    delete map[key]
-    await chrome.storage.local.set({[PENDING_PRACTICE_SESSIONS_KEY]: map})
-  } catch {
-    // 不阻断主分析提交流程
-  }
 }
 
 export async function fetchDailyPractice(
@@ -180,12 +94,7 @@ export async function fetchDailyPractice(
 
 export async function markDailyPracticed(
   webOrigin: string,
-  opts: {
-    memoryIds: number[]
-    sourceConversationId?: string | null
-    tabId?: number
-    practiceType?: string
-  },
+  opts: {memoryIds: number[]},
 ): Promise<MarkDailyPracticedResponse> {
   const credential = await loadCredential()
   if (!credential?.token) {
@@ -193,30 +102,22 @@ export async function markDailyPracticed(
   }
   const ids = (opts.memoryIds ?? []).filter((id) => typeof id === 'number' && Number.isFinite(id))
   if (ids.length === 0) {
-    return {type: 'MARK_DAILY_PRACTICED_RESULT', ok: true, sessionIds: []}
+    return {type: 'MARK_DAILY_PRACTICED_RESULT', ok: true, practicedMemoryIds: []}
   }
-  const convId = opts.sourceConversationId?.trim() || null
   try {
     const data = await apiFetch<MarkPracticedBody | null>(
       webOrigin,
       '/api/practice/daily/mark-practiced',
       {
         method: 'POST',
-        body: JSON.stringify({
-          memoryIds: ids,
-          sourceConversationId: convId || undefined,
-          practiceType: opts.practiceType ?? 'SCENARIO',
-        }),
+        body: JSON.stringify({memoryIds: ids}),
       },
       credential.token,
     )
-    const sessionIds = Array.isArray(data?.sessionIds)
-      ? data.sessionIds.filter((id): id is number => typeof id === 'number' && Number.isFinite(id))
+    const practicedMemoryIds = Array.isArray(data?.practicedMemoryIds)
+      ? data.practicedMemoryIds.filter((id): id is number => typeof id === 'number' && Number.isFinite(id))
       : []
-    if (!convId && typeof opts.tabId === 'number' && Number.isFinite(opts.tabId) && sessionIds.length > 0) {
-      await savePendingForTab(opts.tabId, sessionIds)
-    }
-    return {type: 'MARK_DAILY_PRACTICED_RESULT', ok: true, sessionIds}
+    return {type: 'MARK_DAILY_PRACTICED_RESULT', ok: true, practicedMemoryIds}
   } catch (error) {
     return {
       type: 'MARK_DAILY_PRACTICED_RESULT',

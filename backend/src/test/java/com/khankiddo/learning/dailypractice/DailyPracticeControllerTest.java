@@ -3,12 +3,9 @@ package com.khankiddo.learning.dailypractice;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.khankiddo.learning.memory.assessment.MemoryAssessmentLlmClient;
-import com.khankiddo.learning.memory.domain.PracticeSession;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.memory.enums.MemoryStatus;
 import com.khankiddo.learning.memory.enums.MemoryType;
-import com.khankiddo.learning.memory.enums.PracticeSessionStatus;
-import com.khankiddo.learning.memory.mapper.PracticeSessionMapper;
 import com.khankiddo.learning.memory.mapper.WeaknessMemoryMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,7 +21,6 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -44,16 +40,12 @@ class DailyPracticeControllerTest {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private WeaknessMemoryMapper memoryMapper;
-    @Autowired
-    private PracticeSessionMapper sessionMapper;
 
     @MockBean
     private MemoryAssessmentLlmClient assessmentLlmClient;
 
     @BeforeEach
     void clean() {
-        jdbcTemplate.update("DELETE FROM practice_attempt");
-        jdbcTemplate.update("DELETE FROM practice_session");
         jdbcTemplate.update("DELETE FROM memory_event");
         jdbcTemplate.update("DELETE FROM weakness_memory");
         jdbcTemplate.update("DELETE FROM growth_card_evidence");
@@ -72,7 +64,7 @@ class DailyPracticeControllerTest {
     }
 
     @Test
-    void recommendRotatesWithExcludeAndMarkPracticedCreatesSession() throws Exception {
+    void recommendRotatesWithExcludeAndMarkPracticedUpdatesCooldownWithoutSession() throws Exception {
         String token = registerAndLogin("dailyuser");
         Long userId = jdbcTemplate.queryForObject(
                 "SELECT id FROM users WHERE username = ?", Long.class, "dailyuser");
@@ -81,6 +73,7 @@ class DailyPracticeControllerTest {
         memoryMapper.insert(WeaknessMemory.builder()
                 .userId(userId)
                 .title("高复发")
+                .triggerCue("说话前检查过去式")
                 .memoryType(MemoryType.GRAMMAR.name())
                 .familyId("FAM_TENSE")
                 .pointId("PAST_SIMPLE_DONE")
@@ -118,6 +111,7 @@ class DailyPracticeControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.empty").value(false))
                 .andExpect(jsonPath("$.goals[0].title").value("高复发"))
+                .andExpect(jsonPath("$.goals[0].triggerCue").value("说话前检查过去式"))
                 .andExpect(jsonPath("$.prompt").isString())
                 .andReturn();
 
@@ -134,19 +128,14 @@ class DailyPracticeControllerTest {
         mockMvc.perform(post("/api/practice/daily/mark-practiced")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"memoryIds\":[" + firstId + "],\"sourceConversationId\":\"conv-123\"}"))
+                        .content("{\"memoryIds\":[" + firstId + "]}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sessionIds[0]").isNumber());
+                .andExpect(jsonPath("$.practicedMemoryIds[0]").value(firstId));
 
         WeaknessMemory marked = memoryMapper.findByIdAndUserId(firstId, userId).orElseThrow();
-        assertThat(marked.getStatus()).isEqualTo(MemoryStatus.PRACTICING.name());
+        assertThat(marked.getStatus()).isEqualTo(MemoryStatus.ACTIVE.name());
         assertThat(marked.getPracticedCount()).isEqualTo(1);
         assertThat(marked.getLastPracticedAt()).isNotNull();
-
-        List<PracticeSession> sessions = sessionMapper.findByMemoryId(firstId);
-        assertThat(sessions).hasSize(1);
-        assertThat(sessions.get(0).getStatus()).isEqualTo(PracticeSessionStatus.IN_PROGRESS.name());
-        assertThat(sessions.get(0).getSourceConversationId()).isEqualTo("conv-123");
     }
 
     @Test

@@ -38,6 +38,7 @@ public class DailyPracticeRecommendResponse {
         /** 冷启动即时回退时可能为空（尚未沉淀记忆行）。 */
         private Long memoryId;
         private String title;
+        private String triggerCue;
         private String pointId;
         private String familyId;
         private String memoryType;

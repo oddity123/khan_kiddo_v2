@@ -5,11 +5,10 @@
 - 只将 `User:` 话轮中的真实自发表达作为证据；`Assistant:` 话轮仅用于判断学习者是否刚受过提示、追问纠偏或重塑（recast）。
 - 练习开场模板中的示例句、Assistant 示范句、纯复读词组不得算作 `TRANSFER_SUCCESS`。
 
-## outcome 四选一映射
+## outcome 三选一映射
 - `TRANSFER_SUCCESS`：User 在自然表达中独立、正确地使用了该微习惯对应的地道结构，且前一条 Assistant 并未直接给出该句答案或纠偏提示（`isCorrect=true, independent=true, hintUsed=false`，`score` 80~100）。
 - `PROMPTED_CORRECT`：在 Assistant 明确提示、提问纠偏或给出示范重塑之后，User 在后续话轮改对了该微习惯（`isCorrect=true, independent=false, hintUsed=true`，`score` 55~79）。
-- `PRACTICE_ERROR`：User 尝试使用相关结构或该场景时仍犯了该微习惯（`isCorrect=false, independent=false, hintUsed=false`，`score` 0~45）。
-- `NO_OPPORTUNITY`：本场对话未观察到该微习惯的使用机会或证据不足（`isCorrect=false, independent=false, hintUsed=false, score=0`，`evidenceQuote=""`）。
+- `NO_OPPORTUNITY`：本场对话未观察到该微习惯的正确使用机会，或仍犯了该错误（错误由归并链路统一记录，此处输出 `isCorrect=false, independent=false, hintUsed=false, score=0`，`evidenceQuote=""`）。
 
 ## evidenceQuote 校验契约
 - 非 `NO_OPPORTUNITY` 时，`evidenceQuote` 必须是对话 `User:` 原文中逐字可查的连续片段，禁止改写、补全或编造句子。

@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS `conversation_analysis`
     `llm_provider`         VARCHAR(60)          DEFAULT NULL COMMENT '模型供应商（ModelConfig#provider）',
     `point_dictionary_version` VARCHAR(64)      DEFAULT NULL COMMENT '分析时知识点字典版本',
     `edit_annotations`         MEDIUMTEXT               DEFAULT NULL COMMENT '句级 ERRANT 操作批注 JSON（tokens + R/M/U edits）',
+    `memory_status`            VARCHAR(20)  NOT NULL    DEFAULT 'DONE' COMMENT '记忆处理状态: PENDING | DONE | FAILED | SKIPPED',
     `created_at`           DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at`           DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     INDEX `idx_user_id` (`user_id`),
@@ -69,6 +70,7 @@ CREATE TABLE IF NOT EXISTS `conversation_analysis_item`
 -- 已存在数据库需手动执行：
 -- ALTER TABLE conversation_analysis ADD COLUMN point_dictionary_version VARCHAR(64) NULL COMMENT '分析时知识点字典版本' AFTER llm_provider;
 -- ALTER TABLE conversation_analysis ADD COLUMN edit_annotations MEDIUMTEXT NULL COMMENT '句级 ERRANT 操作批注 JSON（tokens + R/M/U edits）' AFTER point_dictionary_version;
+-- ALTER TABLE conversation_analysis ADD COLUMN memory_status VARCHAR(20) NOT NULL DEFAULT 'DONE' COMMENT '记忆处理状态: PENDING | DONE | FAILED | SKIPPED' AFTER edit_annotations;
 -- ALTER TABLE conversation_analysis_item DROP COLUMN problem_types;
 -- ALTER TABLE conversation_analysis_item ADD INDEX idx_point_id (point_id);
 
@@ -215,7 +217,9 @@ CREATE TABLE IF NOT EXISTS `conversation_analysis_task`
 -- 已有库（可选回收）：UPDATE conversation_analysis_task SET conversation_content = NULL WHERE status = 'SUCCEEDED' AND conversation_content IS NOT NULL;
 
 -- 口语薄弱点长期记忆（语义微习惯 + 指针式生命周期事件闭环）
--- 已有测试库升级（旧表数据可清理）：
+-- 已有测试库升级：
+-- DROP TABLE IF EXISTS `practice_attempt`, `practice_session`;
+-- ALTER TABLE `weakness_memory` DROP COLUMN `superseded_by`;
 -- DROP TABLE IF EXISTS `memory_evidence`;
 -- DROP TABLE IF EXISTS `weakness_memory`;
 
@@ -230,17 +234,16 @@ CREATE TABLE IF NOT EXISTS `weakness_memory`
     `memory_type`         VARCHAR(32)   NOT NULL COMMENT 'GRAMMAR | HABIT | LEXICAL',
     `family_id`      VARCHAR(100)          DEFAULT NULL COMMENT '软锚点：错误家族 ID',
     `point_id`       VARCHAR(100)          DEFAULT NULL COMMENT '软锚点：知识点 ID（允许同 point_id 拆出多个微习惯）',
-    `status`         VARCHAR(32)  NOT NULL DEFAULT 'NEW' COMMENT 'NEW | ACTIVE | PRACTICING | MASTERED | ARCHIVED | SUPERSEDED',
-    `superseded_by`  BIGINT                DEFAULT NULL COMMENT '若被合并替代，指向新记忆 ID',
+    `status`         VARCHAR(32)  NOT NULL DEFAULT 'NEW' COMMENT 'NEW | ACTIVE | MASTERED | ARCHIVED',
     `hit_count`           INT           NOT NULL DEFAULT 0 COMMENT '真实分析累计命中次数',
     `recent_hit_count`    INT           NOT NULL DEFAULT 0 COMMENT '近期窗口内命中次数',
-    `practiced_count`     INT           NOT NULL DEFAULT 0 COMMENT '累计练习次数',
-    `correct_count`       INT           NOT NULL DEFAULT 0 COMMENT '累计正确次数（练习正确 + 自由迁移）',
+    `practiced_count`     INT           NOT NULL DEFAULT 0 COMMENT '累计带练标记次数',
+    `correct_count`       INT           NOT NULL DEFAULT 0 COMMENT '累计正确次数（正向迁移 + 提示后正确）',
     `mastery_level`       DECIMAL(5, 2) NOT NULL DEFAULT 0.00 COMMENT '掌握置信度 0~100',
     `consecutive_correct` INT           NOT NULL DEFAULT 0 COMMENT '连续正确次数',
     `first_seen_at`       DATETIME      NOT NULL COMMENT '首次发现时间',
     `last_seen_at`        DATETIME      NOT NULL COMMENT '最近真实命中时间',
-    `last_practiced_at`   DATETIME               DEFAULT NULL COMMENT '最近练习时间',
+    `last_practiced_at`   DATETIME               DEFAULT NULL COMMENT '最近带练时间',
     `next_review_at`      DATETIME               DEFAULT NULL COMMENT '下次建议复习时间',
     `created_at`          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at`          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -256,9 +259,9 @@ CREATE TABLE IF NOT EXISTS `memory_event`
     `user_id`          BIGINT       NOT NULL COMMENT '所属用户 ID',
     `analysis_id`      VARCHAR(64)           DEFAULT NULL COMMENT '来源分析 ID',
     `analysis_item_id` BIGINT                DEFAULT NULL COMMENT '指针：指向 conversation_analysis_item.id（HIT/复发不存原文）',
-    `event_type`       VARCHAR(32)  NOT NULL COMMENT 'HIT | PRACTICE_ERROR | TRANSFER_SUCCESS | PROMPTED_CORRECT',
+    `event_type`       VARCHAR(32)  NOT NULL COMMENT 'HIT | TRANSFER_SUCCESS | PROMPTED_CORRECT',
     `dedup_key`        VARCHAR(160) NOT NULL COMMENT '幂等去重键',
-    `quote`            TEXT                  DEFAULT NULL COMMENT '仅 TRANSFER_SUCCESS/PROMPTED_CORRECT/PRACTICE_ERROR 填原文；HIT 为 NULL',
+    `quote`            TEXT                  DEFAULT NULL COMMENT '仅 TRANSFER_SUCCESS/PROMPTED_CORRECT 填原文；HIT 为 NULL',
     `correction`       TEXT                  DEFAULT NULL COMMENT '仅非 HIT 信号填目标表达；HIT 为 NULL',
     `confidence`       DECIMAL(5, 4)         DEFAULT NULL COMMENT '置信度',
     `created_at`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -268,41 +271,13 @@ CREATE TABLE IF NOT EXISTS `memory_event`
     INDEX `idx_memory_event_item` (`analysis_item_id`)
 ) ENGINE = InnoDB COMMENT ='薄弱点记忆生命周期事件与溯源指针表';
 
-CREATE TABLE IF NOT EXISTS `practice_session`
+-- 语法复盘助手持久化工作记忆（替代进程内 Caffeine）
+CREATE TABLE IF NOT EXISTS `chat_memory_message`
 (
-    `id`                     BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `user_id`                BIGINT       NOT NULL COMMENT '所属用户 ID',
-    `memory_id`              BIGINT       NOT NULL COMMENT '目标薄弱点记忆 ID',
-    `practice_type`          VARCHAR(32)  NOT NULL COMMENT 'RECALL | TRANSFORMATION | SCENARIO | FREE_SPEAKING | REVIEW',
-    `target_point_id`        VARCHAR(100) NOT NULL COMMENT '冻结目标 pointId',
-    `status`                 VARCHAR(32)  NOT NULL DEFAULT 'IN_PROGRESS' COMMENT 'IN_PROGRESS | COMPLETED | ABANDONED',
-    `source_conversation_id` VARCHAR(64)           DEFAULT NULL COMMENT '绑定的外部对话标识（如 ChatGPT 会话 ID）',
-    `analysis_id`            VARCHAR(64)           DEFAULT NULL COMMENT '完成评估所对应的分析 ID',
-    `total_attempts`         INT          NOT NULL DEFAULT 0 COMMENT '总评估次数',
-    `correct_attempts`       INT          NOT NULL DEFAULT 0 COMMENT '正确评估次数',
-    `started_at`             DATETIME     NOT NULL COMMENT '开始时间',
-    `completed_at`           DATETIME              DEFAULT NULL COMMENT '完成时间',
-    `created_at`             DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX `idx_practice_session_user_memory` (`user_id`, `memory_id`),
-    INDEX `idx_practice_session_user_status` (`user_id`, `status`),
-    INDEX `idx_practice_session_user_conv` (`user_id`, `source_conversation_id`),
-    INDEX `idx_practice_session_analysis` (`user_id`, `analysis_id`)
-) ENGINE = InnoDB COMMENT ='专项练习会话记录';
-
-CREATE TABLE IF NOT EXISTS `practice_attempt`
-(
-    `id`                BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `session_id`        BIGINT        NOT NULL COMMENT '所属练习会话 ID',
-    `attempt_no`        INT           NOT NULL COMMENT '会话内序号（从 1 开始）',
-    `user_response`     TEXT                   DEFAULT NULL COMMENT '用户实际输出句',
-    `expected_response` TEXT                   DEFAULT NULL COMMENT '建议/目标表达',
-    `is_correct`        TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '是否正确使用',
-    `independent`       TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '是否无提示独立输出',
-    `hint_used`         TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '是否借助教练提示/重塑',
-    `score`             DECIMAL(5, 2) NOT NULL DEFAULT 0.00 COMMENT '单次表现分 0~100',
-    `feedback`          TEXT                   DEFAULT NULL COMMENT '简短评估说明',
-    `evaluation_json`   JSON                   DEFAULT NULL COMMENT '结构化评估明细',
-    `created_at`        DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY `uk_practice_attempt_session_no` (`session_id`, `attempt_no`),
-    INDEX `idx_practice_attempt_session` (`session_id`)
-) ENGINE = InnoDB COMMENT ='专项练习单次评估记录';
+    `id`           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `user_id`      BIGINT     NOT NULL COMMENT '所属用户 ID',
+    `seq_no`       INT        NOT NULL COMMENT '会话内顺序号（从 0 开始）',
+    `message_json` MEDIUMTEXT NOT NULL COMMENT 'LangChain4j ChatMessage JSON 序列化',
+    `created_at`   DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_chat_memory_user_seq` (`user_id`, `seq_no`)
+) ENGINE = InnoDB COMMENT ='语法复盘助手持久化工作记忆';

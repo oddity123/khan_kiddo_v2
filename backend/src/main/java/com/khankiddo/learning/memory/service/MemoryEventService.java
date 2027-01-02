@@ -23,7 +23,7 @@ import java.util.Set;
 /**
  * 记忆事件与溯源指针管理：
  * - HIT 事件仅存 {@code analysisItemId} 外键指针（quote / correction 为 NULL），读时回查正本；
- * - TRANSFER_SUCCESS / PROMPTED_CORRECT / PRACTICE_ERROR 存储 grounded quote 与 correction。
+ * - TRANSFER_SUCCESS / PROMPTED_CORRECT 存储 grounded quote 与 correction。
  */
 @Slf4j
 @Service
@@ -61,7 +61,7 @@ public class MemoryEventService {
     }
 
     /**
-     * 记录非 HIT 信号事件（TRANSFER_SUCCESS / PROMPTED_CORRECT / PRACTICE_ERROR）。
+     * 记录非 HIT 信号事件（TRANSFER_SUCCESS / PROMPTED_CORRECT）。
      */
     public boolean recordSignalEvent(
             Long memoryId,

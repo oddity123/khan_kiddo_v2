@@ -31,13 +31,17 @@ public class MemoryInsightService {
             throw new BadRequestException("analysisId 不能为空");
         }
         String normalizedId = analysisId.trim();
-        analysisMapper.findByAnalysisIdAndUserId(normalizedId, userId)
+        var analysis = analysisMapper.findByAnalysisIdAndUserId(normalizedId, userId)
                 .orElseThrow(() -> new BadRequestException("分析记录不存在或无权访问"));
+        String memoryStatus = StringUtils.hasText(analysis.getMemoryStatus())
+                ? analysis.getMemoryStatus().trim().toUpperCase(Locale.ROOT)
+                : "DONE";
 
         List<MemoryEvent> events = eventMapper.findByUserIdAndAnalysisId(userId, normalizedId);
         if (CollectionUtils.isEmpty(events)) {
             return AnalysisMemoryInsightsResponse.builder()
                     .analysisId(normalizedId)
+                    .memoryStatus(memoryStatus)
                     .relapses(List.of())
                     .transfers(List.of())
                     .build();
@@ -109,6 +113,7 @@ public class MemoryInsightService {
 
         return AnalysisMemoryInsightsResponse.builder()
                 .analysisId(normalizedId)
+                .memoryStatus(memoryStatus)
                 .relapses(relapses)
                 .transfers(transfers)
                 .build();

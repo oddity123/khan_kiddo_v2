@@ -109,7 +109,7 @@ test('inject marks practiced after successful fill', async () => {
           }
         }
         if (msg?.type === 'MARK_DAILY_PRACTICED') {
-          return {type: 'MARK_DAILY_PRACTICED_RESULT', ok: true, sessionIds: [99]}
+          return {type: 'MARK_DAILY_PRACTICED_RESULT', ok: true, practicedMemoryIds: [7]}
         }
         return {ok: true}
       },
@@ -129,8 +129,5 @@ test('inject marks practiced after successful fill', async () => {
   const markMsg = messages.find((m) => m?.type === 'MARK_DAILY_PRACTICED')
   assert.ok(markMsg)
   assert.deepEqual(markMsg.memoryIds, [7])
-  assert.equal(markMsg.sourceConversationId, 'conv-abc-1')
-  assert.equal(markMsg.tabId, 3)
-  assert.equal(markMsg.practiceType, 'SCENARIO')
   assert.match(ui.status.textContent, /已填入/)
 })

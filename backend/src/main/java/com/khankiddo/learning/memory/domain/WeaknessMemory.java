@@ -36,11 +36,9 @@ public class WeaknessMemory {
     private String familyId;
     private String pointId;
     private String status;
-    /** 若被合并替代，指向新记忆 ID */
-    private Long supersededBy;
     private Integer hitCount;
     private Integer recentHitCount;
-    /** 累计发起的专项练习会话数（以 practice_session 行数为唯一真源）。 */
+    /** 累计带练标记次数（用于冷却与观察，不阻塞 MASTERED 晋升）。 */
     private Integer practicedCount;
     private Integer correctCount;
     private BigDecimal masteryLevel;

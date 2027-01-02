@@ -22,10 +22,8 @@ function statusLabel(status?: string): string {
   const map: Record<string, string> = {
     NEW: '观察中',
     ACTIVE: '追踪中',
-    PRACTICING: '练习中',
     MASTERED: '已掌握',
     ARCHIVED: '已归档',
-    SUPERSEDED: '已合并',
   }
   return map[status ?? ''] ?? (status || '—')
 }
@@ -35,7 +33,6 @@ function eventLabel(type: string): string {
     HIT: '复发命中',
     TRANSFER_SUCCESS: '自然用对',
     PROMPTED_CORRECT: '提示后用对',
-    PRACTICE_ERROR: '练习仍错',
   }
   return map[type] ?? type
 }

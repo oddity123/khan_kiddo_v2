@@ -47,6 +47,12 @@ description: Submit English speaking conversations to Khan Kiddo for asynchronou
   2. 汇总日期、综合得分、四维分数（如有）、摘要预览及 `reportUrl`。
 - 当用户要细看某条记录时，调用 `get_analysis_report` 传入对应 `analysisId`，再按第一部分第 4 步结构化展示。
 
+## 三、拉取长期微习惯记忆并开启针对性练习
+
+- 当用户询问“我有哪些长期薄弱点 / 微习惯”“接下来该重点练什么”，或想带着个人历史弱点开练时：
+  1. 调用 `get_weakness_memories`（默认返回 `ACTIVE` / `NEW` 及 `recommendedFocus`）。
+  2. 用简明中文列出微习惯短名（`title`）、开口自检口诀（`triggerCue`）、代表错例对比（`canonicalBad` → `canonicalGood`）、命中次数与掌握度，并结合 `recommendedFocus` 直接开启一轮简短口语对练。
+
 ## 注意事项
 
 - 遇到未授权或登录失效提示时，引导用户重新连接 Khan Kiddo 账号。

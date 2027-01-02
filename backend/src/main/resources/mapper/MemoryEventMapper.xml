@@ -61,6 +61,17 @@
           AND event_type = #{eventType}
     </select>
 
+    <select id="existsByUserIdAndAnalysisIdAndTypes" resultType="boolean">
+        SELECT CASE WHEN COUNT(*) > 0 THEN TRUE ELSE FALSE END
+        FROM memory_event
+        WHERE user_id = #{userId}
+          AND analysis_id = #{analysisId}
+          AND event_type IN
+        <foreach collection="types" item="type" open="(" separator="," close=")">
+            #{type}
+        </foreach>
+    </select>
+
     <select id="findByMemoryId" resultMap="MemoryEventMap">
         SELECT <include refid="HydratedColumns"/>
         FROM memory_event me

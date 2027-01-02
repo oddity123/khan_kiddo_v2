@@ -1,23 +1,14 @@
 package com.khankiddo.learning.ai.grammar;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.Ticker;
-import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.memory.chat.ChatMemoryProvider;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
+import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import java.time.Duration;
-
 /**
- * 语法检索助手的短窗口对话记忆。
- * <p>
- * 进程内 Caffeine 缓存，按 {@code @MemoryId userId} 隔离；
- * 窗口大小、活跃用户上限与闲置淘汰时长见 {@link GrammarStatsProperties.ChatMemory}。
- * 进程重启后清空；后续如需跨重启/多实例共享，再替换为持久化 {@code ChatMemoryStore}。
+ * 语法检索助手的持久化工作记忆（MySQL ChatMemoryStore + 滚动摘要压缩）。
  */
 @Configuration
 @RequiredArgsConstructor
@@ -27,23 +18,19 @@ public class GrammarStatsChatMemoryConfig {
             "grammarStatsChatMemoryProvider";
 
     private final GrammarStatsProperties properties;
+    private final MySqlChatMemoryStore chatMemoryStore;
 
     @Bean(GRAMMAR_STATS_CHAT_MEMORY_PROVIDER)
     public ChatMemoryProvider grammarStatsChatMemoryProvider() {
-        return createProvider(Ticker.systemTicker(), properties.getChatMemory());
+        return createProvider(chatMemoryStore, properties.getChatMemory());
     }
 
     static ChatMemoryProvider createProvider(
-            Ticker ticker, GrammarStatsProperties.ChatMemory chatMemory) {
-        Cache<Object, ChatMemory> memories = Caffeine.newBuilder()
-                .maximumSize(chatMemory.getMaxUsers())
-                .expireAfterAccess(Duration.ofHours(chatMemory.getExpireAfterAccessHours()))
-                .ticker(ticker)
+            ChatMemoryStore store, GrammarStatsProperties.ChatMemory chatMemory) {
+        return memoryId -> MessageWindowChatMemory.builder()
+                .id(memoryId)
+                .maxMessages(chatMemory.getMaxMessages())
+                .chatMemoryStore(store)
                 .build();
-        return memoryId -> memories.get(memoryId, id ->
-                MessageWindowChatMemory.builder()
-                        .id(id)
-                        .maxMessages(chatMemory.getMaxMessages())
-                        .build());
     }
 }

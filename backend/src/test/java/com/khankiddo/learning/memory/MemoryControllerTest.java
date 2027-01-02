@@ -21,7 +21,10 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -41,15 +44,13 @@ class MemoryControllerTest {
 
     @BeforeEach
     void clean() {
-        jdbcTemplate.update("DELETE FROM practice_attempt");
-        jdbcTemplate.update("DELETE FROM practice_session");
         jdbcTemplate.update("DELETE FROM memory_event");
         jdbcTemplate.update("DELETE FROM weakness_memory");
         jdbcTemplate.update("DELETE FROM users");
     }
 
     @Test
-    void fullMemoryAndPracticeSessionRestLifecycleAndUserIsolation() throws Exception {
+    void fullMemoryRestLifecycleAndUserIsolation() throws Exception {
         String aliceToken = registerAndLogin("alice_mem");
         String bobToken = registerAndLogin("bob_mem");
         Long aliceId = jdbcTemplate.queryForObject(
@@ -96,49 +97,14 @@ class MemoryControllerTest {
                         .content("{\"status\":\"ARCHIVED\"}"))
                 .andExpect(status().isBadRequest());
 
-        // 3. Alice starts practice session, binds conversation, and records attempt
-        MvcResult startRes = mockMvc.perform(post("/api/practice/sessions")
+        // 3. Alice updates status to MASTERED, ARCHIVED and deletes
+        mockMvc.perform(patch("/api/memories/" + memory.getId() + "/status")
                         .header("Authorization", "Bearer " + aliceToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"memoryIds\":[" + memory.getId() + "],\"practiceType\":\"SCENARIO\"}"))
+                        .content("{\"status\":\"MASTERED\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].status").value("IN_PROGRESS"))
-                .andReturn();
-        long sessionId = objectMapper.readTree(startRes.getResponse().getContentAsString())
-                .get(0).path("id").asLong();
+                .andExpect(jsonPath("$.status").value("MASTERED"));
 
-        mockMvc.perform(post("/api/practice/sessions/bind-conversation")
-                        .header("Authorization", "Bearer " + aliceToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"sessionIds\":[" + sessionId + "],\"sourceConversationId\":\"conv-bind-1\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.boundCount").value(1));
-
-        mockMvc.perform(post("/api/practice/sessions/" + sessionId + "/attempts")
-                        .header("Authorization", "Bearer " + aliceToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "userResponse": "Yesterday I went home early.",
-                                  "expectedResponse": "Yesterday I went home early.",
-                                  "isCorrect": true,
-                                  "independent": true,
-                                  "hintUsed": false,
-                                  "score": 95,
-                                  "feedback": "准确使用了过去式 went"
-                                }
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalAttempts").value(1))
-                .andExpect(jsonPath("$.correctAttempts").value(1))
-                .andExpect(jsonPath("$.attempts[0].attemptNo").value(1));
-
-        mockMvc.perform(get("/api/practice/sessions?memoryId=" + memory.getId())
-                        .header("Authorization", "Bearer " + aliceToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].sourceConversationId").value("conv-bind-1"));
-
-        // 4. Alice updates status to ARCHIVED and deletes
         mockMvc.perform(patch("/api/memories/" + memory.getId() + "/status")
                         .header("Authorization", "Bearer " + aliceToken)
                         .contentType(MediaType.APPLICATION_JSON)

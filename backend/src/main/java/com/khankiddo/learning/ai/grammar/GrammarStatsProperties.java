@@ -37,10 +37,13 @@ public class GrammarStatsProperties {
         /** 单用户对话窗口最多保留的消息条数 */
         private int maxMessages = 20;
 
-        /** 进程内最多缓存的活跃用户数，超出按 LRU 淘汰 */
-        private int maxUsers = 1000;
+        /** 是否开启滚动摘要压缩 */
+        private boolean summaryEnabled = true;
 
-        /** 用户闲置多久后淘汰其对话记忆（小时） */
-        private int expireAfterAccessHours = 2;
+        /** 非 system 消息数超过此阈值时触发滚动摘要压缩 */
+        private int summaryTriggerMessages = 16;
+
+        /** 摘要压缩时至少保留的尾部最近消息条数 */
+        private int keepRecentMessages = 6;
     }
 }

@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS conversation_analysis
     llm_provider         VARCHAR(60),
     point_dictionary_version VARCHAR(64),
     edit_annotations     TEXT,
+    memory_status        VARCHAR(20) NOT NULL DEFAULT 'DONE',
     created_at           TIMESTAMP   DEFAULT CURRENT_TIMESTAMP,
     updated_at           TIMESTAMP   DEFAULT CURRENT_TIMESTAMP
 );
@@ -170,7 +171,6 @@ CREATE TABLE IF NOT EXISTS weakness_memory
     family_id      VARCHAR(100),
     point_id       VARCHAR(100),
     status              VARCHAR(32)   NOT NULL DEFAULT 'NEW',
-    superseded_by  BIGINT,
     hit_count           INT           NOT NULL DEFAULT 0,
     recent_hit_count    INT           NOT NULL DEFAULT 0,
     practiced_count     INT           NOT NULL DEFAULT 0,
@@ -219,51 +219,14 @@ CREATE INDEX IF NOT EXISTS idx_memory_event_user_analysis
 CREATE INDEX IF NOT EXISTS idx_memory_event_item
     ON memory_event (analysis_item_id);
 
-CREATE TABLE IF NOT EXISTS practice_session
+CREATE TABLE IF NOT EXISTS chat_memory_message
 (
-    id                     BIGINT AUTO_INCREMENT PRIMARY KEY,
-    user_id                BIGINT       NOT NULL,
-    memory_id              BIGINT       NOT NULL,
-    practice_type          VARCHAR(32)  NOT NULL,
-    target_point_id        VARCHAR(100) NOT NULL,
-    status                 VARCHAR(32)  NOT NULL DEFAULT 'IN_PROGRESS',
-    source_conversation_id VARCHAR(64),
-    analysis_id            VARCHAR(64),
-    total_attempts         INT          NOT NULL DEFAULT 0,
-    correct_attempts       INT          NOT NULL DEFAULT 0,
-    started_at             TIMESTAMP    NOT NULL,
-    completed_at           TIMESTAMP,
-    created_at             TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id      BIGINT    NOT NULL,
+    seq_no       INT       NOT NULL,
+    message_json TEXT      NOT NULL,
+    created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_practice_session_user_memory
-    ON practice_session (user_id, memory_id);
-
-CREATE INDEX IF NOT EXISTS idx_practice_session_user_status
-    ON practice_session (user_id, status);
-
-CREATE INDEX IF NOT EXISTS idx_practice_session_user_conv
-    ON practice_session (user_id, source_conversation_id);
-
-CREATE INDEX IF NOT EXISTS idx_practice_session_analysis
-    ON practice_session (user_id, analysis_id);
-
-CREATE TABLE IF NOT EXISTS practice_attempt
-(
-    id                BIGINT AUTO_INCREMENT PRIMARY KEY,
-    session_id        BIGINT        NOT NULL,
-    attempt_no        INT           NOT NULL,
-    user_response     TEXT,
-    expected_response TEXT,
-    is_correct        TINYINT(1)    NOT NULL DEFAULT 0,
-    independent       TINYINT(1)    NOT NULL DEFAULT 0,
-    hint_used         TINYINT(1)    NOT NULL DEFAULT 0,
-    score             DECIMAL(5, 2) NOT NULL DEFAULT 0.00,
-    feedback          TEXT,
-    evaluation_json   TEXT,
-    created_at        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (session_id, attempt_no)
-);
-
-CREATE INDEX IF NOT EXISTS idx_practice_attempt_session
-    ON practice_attempt (session_id);
+CREATE INDEX IF NOT EXISTS idx_chat_memory_user_seq
+    ON chat_memory_message (user_id, seq_no);

@@ -1,21 +1,14 @@
 package com.khankiddo.learning.memory.assessment;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.khankiddo.learning.config.WeaknessMemoryProperties;
 import com.khankiddo.learning.conversation.ConversationTranscriptSupport;
 import com.khankiddo.learning.mapper.ConversationAnalysisItemMapper;
 import com.khankiddo.learning.mapper.ConversationAnalysisMapper;
 import com.khankiddo.learning.memory.domain.MemoryEvent;
-import com.khankiddo.learning.memory.domain.PracticeAttempt;
-import com.khankiddo.learning.memory.domain.PracticeSession;
 import com.khankiddo.learning.memory.domain.WeaknessMemory;
 import com.khankiddo.learning.memory.enums.EvidenceType;
 import com.khankiddo.learning.memory.enums.MemoryStatus;
-import com.khankiddo.learning.memory.enums.PracticeSessionStatus;
 import com.khankiddo.learning.memory.mapper.MemoryEventMapper;
-import com.khankiddo.learning.memory.mapper.PracticeAttemptMapper;
-import com.khankiddo.learning.memory.mapper.PracticeSessionMapper;
 import com.khankiddo.learning.memory.mapper.WeaknessMemoryMapper;
 import com.khankiddo.learning.memory.service.MemoryEventService;
 import com.khankiddo.learning.memory.service.MemoryMasteryService;
@@ -23,6 +16,7 @@ import com.khankiddo.learning.memory.service.MemoryPriorityService;
 import com.khankiddo.learning.memory.vector.LearnerMemoryVectorService;
 import com.khankiddo.learning.model.ConversationAnalysis;
 import com.khankiddo.learning.model.ConversationAnalysisItem;
+import com.khankiddo.learning.prompt.PracticePromptMeta;
 import com.khankiddo.learning.util.TextSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,37 +31,55 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * 分析完成后的练习回检与自然语境迁移评估服务（以 memoryId 为主键）：
- * 1) 优先匹配绑定该 sourceConversationId 的 IN_PROGRESS 练习会话；
- * 2) 其余槽位优先通过 learner_memories 语义召回本场相关的 ACTIVE/PRACTICING 微习惯，
- *    不足或未启用 Qdrant 时回退到 MemoryPriorityService；
- * 3) 调用单次结构化 LLM 评估，在 Java 中做引文落盘校验并写入 memory_event / Attempt / Mastery。
+ * 分析完成后的智能回检与自然语境迁移评估服务（纯事件驱动，无 Session 表）：
+ * 1) Tier 1：解析对话内的 [KK_META v1 ...] 标记，优先纳入定向带练目标 memoryIds；
+ * 2) Tier 2：分块语义召回（Qdrant 下推 status=ACTIVE 过滤，覆盖首中尾）+ 触发词/错例英文关键词融合；
+ * 3) Tier 3：剩余槽位回退到 MemoryPriorityService；
+ * 4) 单次结构化 LLM 评估 + Java 引文落盘校验 + memory_event 落库 + Mastery 重算 + Qdrant 同步。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class MemoryAssessmentService {
 
+    private static final int RRF_K = 60;
+    private static final Pattern EN_TOKEN = Pattern.compile("[a-zA-Z]{3,}");
+    private static final Set<String> STOP_WORDS = Set.of(
+            "the", "and", "for", "with", "that", "this", "from", "are", "was", "were",
+            "have", "has", "had", "not", "but", "you", "your", "they", "them", "their",
+            "she", "her", "him", "his", "its", "our", "out", "about", "into", "when",
+            "what", "where", "which", "who", "how", "why", "will", "would", "can", "could",
+            "should", "just", "very", "also", "then", "than", "some", "any", "more", "most",
+            "after", "before", "because", "there", "here", "been", "being", "does", "did");
+
     private final WeaknessMemoryProperties properties;
     private final ConversationAnalysisMapper analysisMapper;
     private final ConversationAnalysisItemMapper itemMapper;
     private final WeaknessMemoryMapper memoryMapper;
     private final MemoryEventMapper eventMapper;
-    private final PracticeSessionMapper sessionMapper;
-    private final PracticeAttemptMapper attemptMapper;
     private final MemoryPriorityService priorityService;
     private final MemoryEventService eventService;
     private final MemoryMasteryService masteryService;
     private final MemoryAssessmentLlmClient llmClient;
     private final ObjectProvider<LearnerMemoryVectorService> vectorServiceProvider;
-    private final ObjectMapper objectMapper;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
-    public void assessAfterAnalysis(Long userId, String analysisId, String sourceConversationId) {
+    public void assessAfterAnalysis(Long userId, String analysisId) {
         if (!properties.isEnabled() || !properties.isAssessmentEnabled()) {
             return;
         }
@@ -75,7 +87,10 @@ public class MemoryAssessmentService {
             return;
         }
         String normalizedAnalysisId = analysisId.trim();
-        if (!CollectionUtils.isEmpty(sessionMapper.findIdsByUserIdAndAnalysisId(userId, normalizedAnalysisId))) {
+        if (eventMapper.existsByUserIdAndAnalysisIdAndTypes(
+                userId,
+                normalizedAnalysisId,
+                List.of(EvidenceType.TRANSFER_SUCCESS.name(), EvidenceType.PROMPTED_CORRECT.name()))) {
             log.debug("assessment already applied for analysisId={} userId={}, skipping", normalizedAnalysisId, userId);
             return;
         }
@@ -94,19 +109,21 @@ public class MemoryAssessmentService {
         }
 
         LocalDateTime now = LocalDateTime.now(clock);
-        String cleanConvId = TextSupport.trimToNull(sourceConversationId);
-        Map<Long, PracticeSession> sessionByMemoryId = resolveBoundSessions(userId, cleanConvId);
+        List<Long> promptMetaMemoryIds = ConversationTranscriptSupport.extractPromptMeta(rawContent)
+                .map(PracticePromptMeta::memoryIds)
+                .filter(ids -> !CollectionUtils.isEmpty(ids))
+                .orElse(List.of());
 
         int maxTargets = Math.max(1, properties.getAssessmentMaxTargets());
         Map<Long, TargetSpec> targetsByMemoryId = buildTargets(
-                userId, normalizedAnalysisId, cleanUserUtterances, sessionByMemoryId, maxTargets, now);
+                userId, normalizedAnalysisId, cleanUserUtterances, promptMetaMemoryIds, maxTargets, now);
         if (targetsByMemoryId.isEmpty()) {
             return;
         }
 
         List<MemoryAssessmentLlmClient.AssessmentTarget> llmTargets = targetsByMemoryId.values().stream()
                 .map(t -> new MemoryAssessmentLlmClient.AssessmentTarget(
-                        t.memory(), t.session() != null, t.stage2Errors()))
+                        t.memory(), t.fromPracticePrompt(), t.stage2Errors()))
                 .toList();
 
         List<MemoryAssessmentResult.EvaluationDto> rawEvaluations = llmClient.evaluate(
@@ -120,7 +137,6 @@ public class MemoryAssessmentService {
         Runnable applyWork = () -> updatedMemoryIds.addAll(applyEvaluations(
                 userId,
                 normalizedAnalysisId,
-                cleanConvId,
                 targetsByMemoryId,
                 rawEvaluations,
                 cleanUserUtterances,
@@ -142,31 +158,223 @@ public class MemoryAssessmentService {
         }
     }
 
-    private Map<Long, PracticeSession> resolveBoundSessions(Long userId, String sourceConversationId) {
-        if (!StringUtils.hasText(sourceConversationId)) {
-            return Map.of();
-        }
-        List<PracticeSession> matched =
-                sessionMapper.findInProgressByUserIdAndSourceConversation(userId, sourceConversationId);
-        if (CollectionUtils.isEmpty(matched)) {
-            return Map.of();
-        }
-        Map<Long, PracticeSession> byMemory = new LinkedHashMap<>();
-        for (PracticeSession session : matched) {
-            if (session.getMemoryId() != null) {
-                byMemory.putIfAbsent(session.getMemoryId(), session);
-            }
-        }
-        return byMemory;
-    }
-
     private Map<Long, TargetSpec> buildTargets(
             Long userId,
             String analysisId,
             List<String> cleanUserUtterances,
-            Map<Long, PracticeSession> sessionByMemoryId,
+            List<Long> promptMetaMemoryIds,
             int maxTargets,
             LocalDateTime now) {
+        Map<Long, List<ConversationAnalysisItem>> errorsByMemoryId = loadErrorsByMemoryId(userId, analysisId);
+        Map<Long, TargetSpec> targets = new LinkedHashMap<>();
+        Set<Long> includedMemoryIds = new LinkedHashSet<>();
+
+        // Tier 1: 来自 [KK_META v1 ...] 的定向带练目标
+        if (!CollectionUtils.isEmpty(promptMetaMemoryIds)) {
+            List<Long> distinctIds = promptMetaMemoryIds.stream()
+                    .filter(id -> id != null && id > 0)
+                    .distinct()
+                    .toList();
+            if (!distinctIds.isEmpty()) {
+                List<WeaknessMemory> promptMemories = memoryMapper.findByUserIdAndIds(userId, distinctIds);
+                if (!CollectionUtils.isEmpty(promptMemories)) {
+                    for (WeaknessMemory memory : promptMemories) {
+                        if (targets.size() >= maxTargets) {
+                            break;
+                        }
+                        if (MemoryStatus.ARCHIVED.name().equals(memory.getStatus())) {
+                            continue;
+                        }
+                        if (includedMemoryIds.add(memory.getId())) {
+                            targets.put(memory.getId(), new TargetSpec(
+                                    memory,
+                                    true,
+                                    errorsForMemory(memory, errorsByMemoryId)));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tier 2: 分块语义召回（下推 status=ACTIVE）+ 关键词匹配融合
+        int remaining = maxTargets - targets.size();
+        if (remaining > 0) {
+            List<WeaknessMemory> activeMemories = memoryMapper.findByUserId(userId, List.of(MemoryStatus.ACTIVE.name()));
+            if (!CollectionUtils.isEmpty(activeMemories)) {
+                Map<Long, WeaknessMemory> activeById = new LinkedHashMap<>();
+                for (WeaknessMemory m : activeMemories) {
+                    activeById.put(m.getId(), m);
+                }
+                List<Long> rankedCandidateIds = fuseSemanticAndKeywordCandidates(
+                        userId, cleanUserUtterances, activeMemories, remaining + 2);
+                for (Long memoryId : rankedCandidateIds) {
+                    if (targets.size() >= maxTargets) {
+                        break;
+                    }
+                    WeaknessMemory memory = activeById.get(memoryId);
+                    if (memory == null || !includedMemoryIds.add(memoryId)) {
+                        continue;
+                    }
+                    targets.put(memoryId, new TargetSpec(
+                            memory,
+                            false,
+                            errorsForMemory(memory, errorsByMemoryId)));
+                }
+            }
+        }
+
+        // Tier 3: 优先级兜底补齐
+        remaining = maxTargets - targets.size();
+        if (remaining > 0) {
+            List<WeaknessMemory> extra = priorityService.selectDailyTargets(
+                    userId, includedMemoryIds, remaining, now);
+            for (WeaknessMemory memory : extra) {
+                if (targets.size() >= maxTargets) {
+                    break;
+                }
+                if (includedMemoryIds.add(memory.getId())) {
+                    targets.put(memory.getId(), new TargetSpec(
+                            memory,
+                            false,
+                            errorsForMemory(memory, errorsByMemoryId)));
+                }
+            }
+        }
+        return targets;
+    }
+
+    private List<Long> fuseSemanticAndKeywordCandidates(
+            Long userId,
+            List<String> cleanUserUtterances,
+            List<WeaknessMemory> activeMemories,
+            int perQueryLimit) {
+        Map<Long, Double> rrfScores = new HashMap<>();
+
+        // 2a. 分块语义召回（覆盖首中尾，无 1500 字截断盲区）
+        LearnerMemoryVectorService vectorService = vectorServiceProvider != null
+                ? vectorServiceProvider.getIfAvailable()
+                : null;
+        if (vectorService != null) {
+            List<String> chunks = buildRepresentativeChunks(
+                    cleanUserUtterances,
+                    Math.max(1, properties.getAssessmentMaxChunkQueries()),
+                    Math.max(80, properties.getAssessmentChunkMaxChars()));
+            Set<MemoryStatus> statusFilter = Set.of(MemoryStatus.ACTIVE);
+            for (String chunk : chunks) {
+                List<Long> hitIds = vectorService.findRelevantMemoryIds(userId, chunk, statusFilter, perQueryLimit);
+                accumulateRrf(rrfScores, hitIds);
+            }
+        }
+
+        // 2b. 英文触发词/错例关键词轻量匹配（补偿纯向量对短语法结构的漏召回）
+        String fullUserLower = String.join(" ", cleanUserUtterances).toLowerCase(Locale.ROOT);
+        List<Map.Entry<Long, Integer>> kwMatches = new ArrayList<>();
+        for (WeaknessMemory memory : activeMemories) {
+            int hits = countKeywordHits(memory, fullUserLower);
+            if (hits > 0) {
+                kwMatches.add(Map.entry(memory.getId(), hits));
+            }
+        }
+        kwMatches.sort(Comparator.<Map.Entry<Long, Integer>>comparingInt(Map.Entry::getValue).reversed()
+                .thenComparingLong(Map.Entry::getKey));
+        List<Long> kwIds = kwMatches.stream().map(Map.Entry::getKey).toList();
+        accumulateRrf(rrfScores, kwIds);
+
+        return rrfScores.entrySet().stream()
+                .sorted(Comparator.<Map.Entry<Long, Double>>comparingDouble(Map.Entry::getValue).reversed()
+                        .thenComparingLong(Map.Entry::getKey))
+                .map(Map.Entry::getKey)
+                .toList();
+    }
+
+    static List<String> buildRepresentativeChunks(List<String> utterances, int maxChunks, int chunkMaxChars) {
+        if (CollectionUtils.isEmpty(utterances) || maxChunks <= 0) {
+            return List.of();
+        }
+        List<String> grouped = new ArrayList<>();
+        StringBuilder buf = new StringBuilder();
+        for (String u : utterances) {
+            if (!StringUtils.hasText(u)) {
+                continue;
+            }
+            String trimmed = u.trim();
+            if (buf.length() > 0 && buf.length() + 1 + trimmed.length() > chunkMaxChars) {
+                grouped.add(buf.toString());
+                buf.setLength(0);
+            }
+            if (trimmed.length() > chunkMaxChars) {
+                if (buf.length() > 0) {
+                    grouped.add(buf.toString());
+                    buf.setLength(0);
+                }
+                grouped.add(trimmed.substring(0, chunkMaxChars));
+            } else {
+                if (buf.length() > 0) {
+                    buf.append('\n');
+                }
+                buf.append(trimmed);
+            }
+        }
+        if (buf.length() > 0) {
+            grouped.add(buf.toString());
+        }
+        if (grouped.size() <= maxChunks) {
+            return grouped;
+        }
+        List<String> sampled = new ArrayList<>(maxChunks);
+        for (int i = 0; i < maxChunks; i++) {
+            int idx = (int) Math.round(i * (grouped.size() - 1.0) / (maxChunks - 1.0));
+            String candidate = grouped.get(idx);
+            if (!sampled.contains(candidate)) {
+                sampled.add(candidate);
+            }
+        }
+        return sampled;
+    }
+
+    private static int countKeywordHits(WeaknessMemory memory, String fullUserLower) {
+        Set<String> tokens = new LinkedHashSet<>();
+        collectEnglishTokens(memory.getTitle(), tokens);
+        collectEnglishTokens(memory.getTriggerCue(), tokens);
+        collectEnglishTokens(memory.getCanonicalBad(), tokens);
+        if (tokens.isEmpty()) {
+            return 0;
+        }
+        int hits = 0;
+        for (String token : tokens) {
+            if (fullUserLower.contains(token)) {
+                hits++;
+            }
+        }
+        return hits;
+    }
+
+    private static void collectEnglishTokens(String text, Set<String> sink) {
+        if (!StringUtils.hasText(text)) {
+            return;
+        }
+        Matcher matcher = EN_TOKEN.matcher(text.toLowerCase(Locale.ROOT));
+        while (matcher.find()) {
+            String tok = matcher.group();
+            if (!STOP_WORDS.contains(tok)) {
+                sink.add(tok);
+            }
+        }
+    }
+
+    private static void accumulateRrf(Map<Long, Double> scores, List<Long> rankedIds) {
+        if (CollectionUtils.isEmpty(rankedIds)) {
+            return;
+        }
+        for (int i = 0; i < rankedIds.size(); i++) {
+            Long id = rankedIds.get(i);
+            if (id != null) {
+                scores.merge(id, 1.0 / (RRF_K + i + 1), Double::sum);
+            }
+        }
+    }
+
+    private Map<Long, List<ConversationAnalysisItem>> loadErrorsByMemoryId(Long userId, String analysisId) {
         List<ConversationAnalysisItem> allItems = itemMapper.findByAnalysisId(analysisId);
         Map<Long, ConversationAnalysisItem> itemsById = new LinkedHashMap<>();
         if (!CollectionUtils.isEmpty(allItems)) {
@@ -192,80 +400,7 @@ public class MemoryAssessmentService {
                 }
             }
         }
-
-        Map<Long, TargetSpec> targets = new LinkedHashMap<>();
-        Set<Long> includedMemoryIds = new LinkedHashSet<>();
-
-        for (Map.Entry<Long, PracticeSession> entry : sessionByMemoryId.entrySet()) {
-            if (targets.size() >= maxTargets) {
-                break;
-            }
-            Optional<WeaknessMemory> memOpt = memoryMapper.findByIdAndUserId(entry.getKey(), userId);
-            if (memOpt.isEmpty()) {
-                continue;
-            }
-            WeaknessMemory memory = memOpt.get();
-            includedMemoryIds.add(memory.getId());
-            targets.put(memory.getId(), new TargetSpec(
-                    memory,
-                    entry.getValue(),
-                    errorsForMemory(memory, errorsByMemoryId)));
-        }
-
-        int remaining = maxTargets - targets.size();
-        if (remaining > 0) {
-            LearnerMemoryVectorService vectorService = vectorServiceProvider != null
-                    ? vectorServiceProvider.getIfAvailable()
-                    : null;
-            if (vectorService != null) {
-                String queryText = String.join("\n", cleanUserUtterances);
-                if (queryText.length() > 1500) {
-                    queryText = queryText.substring(0, 1500);
-                }
-                List<Long> semanticIds = vectorService.findRelevantMemoryIds(userId, queryText, remaining + 2);
-                for (Long memoryId : semanticIds) {
-                    if (targets.size() >= maxTargets) {
-                        break;
-                    }
-                    if (includedMemoryIds.contains(memoryId)) {
-                        continue;
-                    }
-                    Optional<WeaknessMemory> memOpt = memoryMapper.findByIdAndUserId(memoryId, userId);
-                    if (memOpt.isEmpty()) {
-                        continue;
-                    }
-                    WeaknessMemory memory = memOpt.get();
-                    if (!MemoryStatus.ACTIVE.name().equals(memory.getStatus())
-                            && !MemoryStatus.PRACTICING.name().equals(memory.getStatus())) {
-                        continue;
-                    }
-                    includedMemoryIds.add(memory.getId());
-                    targets.put(memory.getId(), new TargetSpec(
-                            memory,
-                            null,
-                            errorsForMemory(memory, errorsByMemoryId)));
-                }
-            }
-        }
-
-        remaining = maxTargets - targets.size();
-        if (remaining > 0) {
-            List<WeaknessMemory> extra = priorityService.selectDailyTargets(
-                    userId, includedMemoryIds, remaining, now);
-            for (WeaknessMemory memory : extra) {
-                if (targets.size() >= maxTargets) {
-                    break;
-                }
-                if (!targets.containsKey(memory.getId())) {
-                    includedMemoryIds.add(memory.getId());
-                    targets.put(memory.getId(), new TargetSpec(
-                            memory,
-                            null,
-                            errorsForMemory(memory, errorsByMemoryId)));
-                }
-            }
-        }
-        return targets;
+        return errorsByMemoryId;
     }
 
     private static List<ConversationAnalysisItem> errorsForMemory(
@@ -280,7 +415,6 @@ public class MemoryAssessmentService {
     private Set<Long> applyEvaluations(
             Long userId,
             String analysisId,
-            String sourceConversationId,
             Map<Long, TargetSpec> targetsByMemoryId,
             List<MemoryAssessmentResult.EvaluationDto> rawEvaluations,
             List<String> cleanUserUtterances,
@@ -299,56 +433,32 @@ public class MemoryAssessmentService {
             }
 
             MemoryAssessmentOutcome outcome = MemoryAssessmentOutcome.fromStringOrNull(eval.getOutcome());
-            if (outcome == null) {
+            if (outcome == null || outcome == MemoryAssessmentOutcome.NO_OPPORTUNITY) {
                 continue;
             }
             String quote = TextSupport.trimToNull(eval.getEvidenceQuote());
-            if (outcome != MemoryAssessmentOutcome.NO_OPPORTUNITY
-                    && !ConversationTranscriptSupport.isQuoteGroundedInUserSpeech(quote, cleanUserUtterances)) {
+            if (!ConversationTranscriptSupport.isQuoteGroundedInUserSpeech(quote, cleanUserUtterances)) {
                 log.warn("assessment downgraded ungrounded quote memoryId={} analysisId={}",
                         target.memory().getId(), analysisId);
-                outcome = MemoryAssessmentOutcome.NO_OPPORTUNITY;
-                quote = null;
+                continue;
             }
 
-            WeaknessMemory memory = target.memory();
-            PracticeSession session = target.session();
-
-            if (session != null) {
-                if (outcome == MemoryAssessmentOutcome.NO_OPPORTUNITY) {
-                    session.setStatus(PracticeSessionStatus.COMPLETED.name());
-                    session.setAnalysisId(analysisId);
-                    session.setCompletedAt(now);
-                    sessionMapper.completeIfInProgress(session);
-                    continue;
-                }
-                boolean mutated = applySessionOutcome(
-                        userId, analysisId, sourceConversationId, memory, session, outcome, quote, eval, now);
-                if (mutated) {
-                    updatedMemoryIds.add(memory.getId());
-                }
-            } else {
-                // 自由对话中仅沉淀正向迁移证据（错误由 MemoryConsolidationService 统一以 HIT 指针落库）
-                if (outcome == MemoryAssessmentOutcome.TRANSFER_SUCCESS
-                        || outcome == MemoryAssessmentOutcome.PROMPTED_CORRECT) {
-                    EvidenceType eventType = outcome == MemoryAssessmentOutcome.TRANSFER_SUCCESS
-                            ? EvidenceType.TRANSFER_SUCCESS
-                            : EvidenceType.PROMPTED_CORRECT;
-                    BigDecimal conf = scoreToConfidence(eval.getScore());
-                    boolean inserted = eventService.recordSignalEvent(
-                            memory.getId(),
-                            userId,
-                            analysisId,
-                            eventType,
-                            MemoryEventService.buildAssessmentDedupKey(eventType, analysisId, quote),
-                            quote,
-                            TextSupport.trimToNull(eval.getExpectedResponse()),
-                            conf,
-                            now);
-                    if (inserted) {
-                        updatedMemoryIds.add(memory.getId());
-                    }
-                }
+            EvidenceType eventType = outcome == MemoryAssessmentOutcome.TRANSFER_SUCCESS
+                    ? EvidenceType.TRANSFER_SUCCESS
+                    : EvidenceType.PROMPTED_CORRECT;
+            BigDecimal conf = scoreToConfidence(eval.getScore());
+            boolean inserted = eventService.recordSignalEvent(
+                    target.memory().getId(),
+                    userId,
+                    analysisId,
+                    eventType,
+                    MemoryEventService.buildAssessmentDedupKey(eventType, analysisId, quote),
+                    quote,
+                    TextSupport.trimToNull(eval.getExpectedResponse()),
+                    conf,
+                    now);
+            if (inserted) {
+                updatedMemoryIds.add(target.memory().getId());
             }
         }
 
@@ -359,86 +469,6 @@ public class MemoryAssessmentService {
         return updatedMemoryIds;
     }
 
-    private boolean applySessionOutcome(
-            Long userId,
-            String analysisId,
-            String sourceConversationId,
-            WeaknessMemory memory,
-            PracticeSession session,
-            MemoryAssessmentOutcome outcome,
-            String quote,
-            MemoryAssessmentResult.EvaluationDto eval,
-            LocalDateTime now) {
-        boolean isCorrect = outcome == MemoryAssessmentOutcome.TRANSFER_SUCCESS
-                || outcome == MemoryAssessmentOutcome.PROMPTED_CORRECT;
-        boolean independent = outcome == MemoryAssessmentOutcome.TRANSFER_SUCCESS;
-        boolean hintUsed = outcome == MemoryAssessmentOutcome.PROMPTED_CORRECT;
-        BigDecimal score = clampScore(eval.getScore(), outcome);
-
-        int total = (session.getTotalAttempts() == null ? 0 : session.getTotalAttempts()) + 1;
-        int correct = (session.getCorrectAttempts() == null ? 0 : session.getCorrectAttempts()) + (isCorrect ? 1 : 0);
-        session.setStatus(PracticeSessionStatus.COMPLETED.name());
-        session.setAnalysisId(analysisId);
-        if (!StringUtils.hasText(session.getSourceConversationId()) && StringUtils.hasText(sourceConversationId)) {
-            session.setSourceConversationId(sourceConversationId);
-        }
-        session.setTotalAttempts(total);
-        session.setCorrectAttempts(correct);
-        session.setCompletedAt(now);
-        if (sessionMapper.completeIfInProgress(session) != 1) {
-            log.debug("assessment skipped already-completed sessionId={} analysisId={}", session.getId(), analysisId);
-            return false;
-        }
-
-        int nextNo = attemptMapper.maxAttemptNo(session.getId()) + 1;
-        PracticeAttempt attempt = PracticeAttempt.builder()
-                .sessionId(session.getId())
-                .attemptNo(nextNo)
-                .userResponse(quote)
-                .expectedResponse(TextSupport.trimToNull(eval.getExpectedResponse()))
-                .isCorrect(isCorrect)
-                .independent(independent)
-                .hintUsed(hintUsed)
-                .score(score)
-                .feedback(TextSupport.trimToNull(eval.getFeedback()))
-                .evaluationJson(toJson(eval))
-                .createdAt(now)
-                .build();
-        attemptMapper.insert(attempt);
-
-        EvidenceType eventType = switch (outcome) {
-            case TRANSFER_SUCCESS -> EvidenceType.TRANSFER_SUCCESS;
-            case PROMPTED_CORRECT -> EvidenceType.PROMPTED_CORRECT;
-            case PRACTICE_ERROR -> EvidenceType.PRACTICE_ERROR;
-            default -> null;
-        };
-        if (eventType != null) {
-            eventService.recordSignalEvent(
-                    memory.getId(),
-                    userId,
-                    analysisId,
-                    eventType,
-                    MemoryEventService.buildAttemptDedupKey(session.getId(), nextNo),
-                    quote,
-                    TextSupport.trimToNull(eval.getExpectedResponse()),
-                    scoreToConfidence(score.doubleValue()),
-                    now);
-        }
-        return true;
-    }
-
-    private static BigDecimal clampScore(Double rawScore, MemoryAssessmentOutcome outcome) {
-        double fallback = switch (outcome) {
-            case TRANSFER_SUCCESS -> 90.0;
-            case PROMPTED_CORRECT -> 70.0;
-            case PRACTICE_ERROR -> 20.0;
-            case NO_OPPORTUNITY -> 0.0;
-        };
-        double val = rawScore != null && Double.isFinite(rawScore) ? rawScore : fallback;
-        val = Math.max(0.0, Math.min(100.0, val));
-        return BigDecimal.valueOf(val).setScale(2, RoundingMode.HALF_UP);
-    }
-
     private static BigDecimal scoreToConfidence(Double score) {
         if (score == null || !Double.isFinite(score)) {
             return BigDecimal.valueOf(0.85).setScale(4, RoundingMode.HALF_UP);
@@ -447,17 +477,9 @@ public class MemoryAssessmentService {
         return BigDecimal.valueOf(clamped).setScale(4, RoundingMode.HALF_UP);
     }
 
-    private String toJson(MemoryAssessmentResult.EvaluationDto eval) {
-        try {
-            return objectMapper.writeValueAsString(eval);
-        } catch (JsonProcessingException ex) {
-            return null;
-        }
-    }
-
     private record TargetSpec(
             WeaknessMemory memory,
-            PracticeSession session,
+            boolean fromPracticePrompt,
             List<ConversationAnalysisItem> stage2Errors
     ) {
     }

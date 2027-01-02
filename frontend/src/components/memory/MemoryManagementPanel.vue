@@ -25,7 +25,6 @@ const {
 const tabs = computed<{ key: MemoryFilterKey; label: string; count: number }[]>(() => [
   {key: 'ALL', label: '全部', count: totalCount.value},
   {key: 'ACTIVE', label: '追踪中', count: countsByStatus.value.ACTIVE ?? 0},
-  {key: 'PRACTICING', label: '练习中', count: countsByStatus.value.PRACTICING ?? 0},
   {key: 'NEW', label: '观察中', count: countsByStatus.value.NEW ?? 0},
   {key: 'MASTERED', label: '已掌握', count: countsByStatus.value.MASTERED ?? 0},
   {key: 'ARCHIVED', label: '已归档', count: countsByStatus.value.ARCHIVED ?? 0},
@@ -35,7 +34,6 @@ function statusLabel(status: string): string {
   const map: Record<string, string> = {
     NEW: '观察中',
     ACTIVE: '追踪中',
-    PRACTICING: '练习中',
     MASTERED: '已掌握',
     ARCHIVED: '已归档',
   }

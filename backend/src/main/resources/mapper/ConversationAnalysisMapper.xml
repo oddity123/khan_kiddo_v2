@@ -16,6 +16,7 @@
         <result column="llm_provider" property="llmProvider"/>
         <result column="point_dictionary_version" property="pointDictionaryVersion"/>
         <result column="edit_annotations" property="editAnnotations"/>
+        <result column="memory_status" property="memoryStatus"/>
         <result column="created_at" property="createdAt"/>
         <result column="updated_at" property="updatedAt"/>
     </resultMap>
@@ -23,11 +24,11 @@
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO conversation_analysis (user_id, analysis_id, conversation_content, status, error_message,
                                            processing_time_ms, educational_summary, llm_model_id, llm_model_name,
-                                           llm_provider, point_dictionary_version, edit_annotations, created_at,
-                                           updated_at)
+                                           llm_provider, point_dictionary_version, edit_annotations, memory_status,
+                                           created_at, updated_at)
         VALUES (#{userId}, #{analysisId}, #{conversationContent}, #{status}, #{errorMessage}, #{processingTimeMs},
                 #{educationalSummary}, #{llmModelId}, #{llmModelName}, #{llmProvider}, #{pointDictionaryVersion},
-                #{editAnnotations}, #{createdAt}, #{updatedAt})
+                #{editAnnotations}, COALESCE(#{memoryStatus}, 'DONE'), #{createdAt}, #{updatedAt})
     </insert>
 
     <select id="findByAnalysisId" resultMap="ConversationAnalysisResultMap">
@@ -38,6 +39,7 @@
                llm_provider,
                point_dictionary_version,
                edit_annotations,
+               memory_status,
                created_at,
                updated_at
         FROM conversation_analysis
@@ -52,6 +54,7 @@
                llm_provider,
                point_dictionary_version,
                edit_annotations,
+               memory_status,
                created_at,
                updated_at
         FROM conversation_analysis
@@ -67,6 +70,7 @@
                llm_provider,
                point_dictionary_version,
                edit_annotations,
+               memory_status,
                created_at,
                updated_at
         FROM conversation_analysis
@@ -104,7 +108,7 @@
     <select id="findByConditions" resultMap="ConversationAnalysisResultMap">
         SELECT id, user_id, analysis_id, conversation_content, status, error_message, processing_time_ms,
         educational_summary, llm_model_id, llm_model_name, llm_provider, point_dictionary_version,
-        edit_annotations, created_at, updated_at
+        edit_annotations, memory_status, created_at, updated_at
         FROM conversation_analysis
         <where>
             user_id = #{userId}
@@ -131,6 +135,14 @@
           AND user_id = #{userId}
     </delete>
 
+    <update id="updateMemoryStatus">
+        UPDATE conversation_analysis
+        SET memory_status = #{memoryStatus},
+            updated_at    = CURRENT_TIMESTAMP
+        WHERE analysis_id = #{analysisId}
+          AND user_id = #{userId}
+    </update>
+
     <resultMap id="ConversationAnalysisWithUsernameMap"
                type="com.khankiddo.learning.model.ConversationAnalysisWithUsername"
                extends="ConversationAnalysisResultMap">
@@ -152,7 +164,7 @@
     <select id="findAllWithUsername" resultMap="ConversationAnalysisWithUsernameMap">
         SELECT ca.id, ca.user_id, ca.analysis_id, ca.conversation_content, ca.status, ca.error_message,
                ca.processing_time_ms, ca.educational_summary, ca.llm_model_id, ca.llm_model_name,
-               ca.llm_provider, ca.point_dictionary_version, ca.edit_annotations, ca.created_at, ca.updated_at,
+               ca.llm_provider, ca.point_dictionary_version, ca.edit_annotations, ca.memory_status, ca.created_at, ca.updated_at,
                u.username
         FROM conversation_analysis ca
         INNER JOIN users u ON ca.user_id = u.id

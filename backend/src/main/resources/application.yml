@@ -147,13 +147,12 @@ app:
     vector-retrieval-min-score: 0.50
     confirm-min-hits: 2
     recent-window-days: 30
-    mastery-min-practices: 5
-    mastery-min-sessions: 2
+    mastery-min-positives: 3
+    mastery-min-analyses: 2
     mastery-min-consecutive-correct: 3
     mastery-min-accuracy: 0.85
-    mastery-weight-practice: 0.4
-    mastery-weight-independent: 0.3
-    mastery-weight-transfer: 0.3
+    mastery-weight-independent: 0.5
+    mastery-weight-transfer: 0.5
     priority-weight-recent-freq: 0.35
     priority-weight-severity: 0.25
     priority-weight-mastery-gap: 0.25
@@ -166,9 +165,10 @@ app:
     recommend-goal-limit: 1
     recommend-vocab-limit: 2
     review-interval-active-days: 1
-    review-interval-practicing-days: 2
     review-interval-mastered-days: 14
     assessment-max-targets: 8
+    assessment-max-chunk-queries: 6
+    assessment-chunk-max-chars: 320
     assessment-max-transcript-chars: 8000
     exclude-recommend-point-ids:
       - LEXICAL_GAP
@@ -224,7 +224,17 @@ app:
       use-tls: ${QDRANT_USE_TLS:false}
     retrieval-max-results: 8
     retrieval-min-score: 0.55
-  # 语法学习助手（DB Tools + ChatMemory）
+    hybrid:
+      rrf-k: 60
+      vector-max-results: 8
+      keyword-max-results: 8
+    rerank:
+      enabled: ${RAG_RERANK_ENABLED:false}
+      base-url: ${RAG_RERANK_BASE_URL:https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank}
+      api-key: ${QWEN_API_KEY:}
+      model: ${RAG_RERANK_MODEL:gte-rerank}
+      timeout: ${RAG_RERANK_TIMEOUT:5s}
+  # 语法学习助手（DB Tools + Hybrid RAG + MySQL ChatMemory）
   grammar-stats:
     db:
       # 错误类型统计 TopN
@@ -237,10 +247,10 @@ app:
     chat-memory:
       # 单用户消息窗口
       max-messages: 20
-      # 进程内活跃用户上限（LRU）
-      max-users: 1000
-      # 闲置淘汰（小时）
-      expire-after-access-hours: 2
+      # 超过该条非 system 消息数时触发滚动摘要压缩
+      summary-enabled: true
+      summary-trigger-messages: 16
+      keep-recent-messages: 6
 
   # 豆包语音 · 端到端实时语音全双工（openspeech；与方舟 DOUBAO_API_KEY 分离）
   voice:

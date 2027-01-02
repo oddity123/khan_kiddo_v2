@@ -85,7 +85,7 @@ public class MemoryAssessmentLlmClient {
             if (StringUtils.hasText(memory.getCanonicalBad())) {
                 sb.append(" | canonicalBad=").append(memory.getCanonicalBad());
             }
-            sb.append(" | hasActivePracticeSession=").append(target.hasActiveSession())
+            sb.append(" | fromPracticePrompt=").append(target.fromPracticePrompt())
                     .append('\n');
             if (!CollectionUtils.isEmpty(target.stage2Errors())) {
                 sb.append("  Stage2 已检出同点错句：\n");
@@ -103,7 +103,7 @@ public class MemoryAssessmentLlmClient {
 
     public record AssessmentTarget(
             WeaknessMemory memory,
-            boolean hasActiveSession,
+            boolean fromPracticePrompt,
             List<ConversationAnalysisItem> stage2Errors
     ) {
     }

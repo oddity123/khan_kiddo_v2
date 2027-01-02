@@ -14,6 +14,7 @@ import com.khankiddo.learning.knowledge.PointDictionary;
 import com.khankiddo.learning.log.ConversationAnalysisCallLog;
 import com.khankiddo.learning.mapper.ConversationAnalysisItemMapper;
 import com.khankiddo.learning.mapper.ConversationAnalysisMapper;
+import com.khankiddo.learning.memory.enums.MemoryProcessingStatus;
 import com.khankiddo.learning.memory.event.MemoryAnalysisCompletedEvent;
 import com.khankiddo.learning.memory.event.MemoryAnalysisDeletedEvent;
 import com.khankiddo.learning.model.ConversationAnalysis;
@@ -180,6 +181,7 @@ public class ConversationAnalysisPersistenceService {
                         result.getLlmProvider(), ConversationAnalysisPersistSupport.LLM_PROVIDER_MAX))
                 .pointDictionaryVersion(pointDictionary.version())
                 .editAnnotations(errantEditAnnotationsCodec.serializeFromAnalysisResults(result.getAnalysisResults()))
+                .memoryStatus(MemoryProcessingStatus.PENDING.name())
                 .createdAt(analyzedAt)
                 .updatedAt(LocalDateTime.now())
                 .build();

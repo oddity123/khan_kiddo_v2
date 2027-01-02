@@ -236,9 +236,6 @@ chrome.runtime.onMessage.addListener((message: ExtensionRequest, _sender, sendRe
       sendResponse(
         await markDailyPracticed(webOrigin, {
           memoryIds: message.memoryIds,
-          sourceConversationId: message.sourceConversationId,
-          tabId: message.tabId,
-          practiceType: message.practiceType,
         }),
       )
     }

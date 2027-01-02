@@ -188,6 +188,30 @@
         LIMIT #{limit}
     </select>
 
+    <select id="searchByUserIdAndKeywords" resultMap="ConversationAnalysisItemResultMap">
+        SELECT cai.id,
+               cai.analysis_id,
+               cai.sentence_id,
+               cai.original_sentence,
+               cai.point_id,
+               cai.error_point,
+               cai.suggestion,
+               cai.created_at
+        FROM conversation_analysis_item cai
+        INNER JOIN conversation_analysis ca ON cai.analysis_id = ca.analysis_id
+        WHERE ca.user_id = #{userId}
+          AND ca.status = 'success'
+          AND (
+        <foreach collection="keywords" item="kw" separator=" OR ">
+            LOWER(cai.original_sentence) LIKE CONCAT('%', #{kw}, '%')
+            OR LOWER(cai.error_point) LIKE CONCAT('%', #{kw}, '%')
+            OR LOWER(cai.suggestion) LIKE CONCAT('%', #{kw}, '%')
+        </foreach>
+          )
+        ORDER BY cai.created_at DESC, cai.id DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="countDistinctErrorSentencesByUserIdAndDays" resultType="long">
         SELECT COUNT(DISTINCT cai.analysis_id, cai.sentence_id)
         FROM conversation_analysis_item cai

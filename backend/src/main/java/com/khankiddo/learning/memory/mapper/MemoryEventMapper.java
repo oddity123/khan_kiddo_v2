@@ -19,6 +19,10 @@ public interface MemoryEventMapper {
                                                @Param("analysisId") String analysisId,
                                                @Param("eventType") String eventType);
 
+    boolean existsByUserIdAndAnalysisIdAndTypes(@Param("userId") Long userId,
+                                                @Param("analysisId") String analysisId,
+                                                @Param("types") List<String> types);
+
     List<MemoryEvent> findByMemoryId(@Param("memoryId") Long memoryId, @Param("limit") Integer limit);
 
     List<MemoryEvent> findByMemoryIdAndTypes(@Param("memoryId") Long memoryId, @Param("types") List<String> types);

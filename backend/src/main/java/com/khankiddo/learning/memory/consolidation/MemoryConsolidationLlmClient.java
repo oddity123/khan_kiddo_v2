@@ -71,7 +71,7 @@ public class MemoryConsolidationLlmClient {
 
     static String buildContextBlock(MemoryConsolidationContextPrefetcher.ConsolidationContext context) {
         StringBuilder sb = new StringBuilder();
-        sb.append("## 已有口语微习惯列表（NEW / ACTIVE / PRACTICING）\n");
+        sb.append("## 已有口语微习惯列表（NEW / ACTIVE / MASTERED）\n");
         if (CollectionUtils.isEmpty(context.existingMemories())) {
             sb.append("（暂无已有微习惯）\n");
         } else {

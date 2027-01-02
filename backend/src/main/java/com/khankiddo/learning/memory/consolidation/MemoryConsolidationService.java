@@ -30,6 +30,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 语义微习惯写时归并引擎：
@@ -45,6 +46,10 @@ public class MemoryConsolidationService {
 
     private static final int TITLE_MAX_LEN = 250;
     private static final int TRIGGER_CUE_MAX_LEN = 250;
+    private static final int CANONICAL_BAD_MAX_LEN = 160;
+    private static final int CANONICAL_SUBSTRING_MIN_LEN = 8;
+
+    private final ConcurrentHashMap<Long, Object> userLocks = new ConcurrentHashMap<>();
 
     private final WeaknessMemoryProperties properties;
     private final ConversationAnalysisMapper analysisMapper;
@@ -68,6 +73,13 @@ public class MemoryConsolidationService {
             return List.of();
         }
         String normalizedAnalysisId = analysisId.trim();
+        Object lock = userLocks.computeIfAbsent(userId, k -> new Object());
+        synchronized (lock) {
+            return doConsolidateAnalysis(userId, normalizedAnalysisId);
+        }
+    }
+
+    private List<Long> doConsolidateAnalysis(Long userId, String normalizedAnalysisId) {
         if (eventMapper.existsByUserIdAndAnalysisIdAndType(
                 userId, normalizedAnalysisId, EvidenceType.HIT.name())) {
             log.debug("consolidation already applied userId={} analysisId={}, skipping",
@@ -184,8 +196,7 @@ public class MemoryConsolidationService {
                         continue;
                     }
                     WeaknessMemory target = targetOpt.get();
-                    if (MemoryStatus.ARCHIVED.name().equals(target.getStatus())
-                            || MemoryStatus.SUPERSEDED.name().equals(target.getStatus())) {
+                    if (MemoryStatus.ARCHIVED.name().equals(target.getStatus())) {
                         log.debug("consolidation skipped {} memoryId={} status={}",
                                 action, targetId, target.getStatus());
                         continue;
@@ -244,6 +255,8 @@ public class MemoryConsolidationService {
         int totalHits = eventMapper.countByMemoryIdAndType(memoryId, EvidenceType.HIT.name());
         LocalDateTime cutoff = now.minusDays(Math.max(1, properties.getRecentWindowDays()));
         int recentHits = eventMapper.countByMemoryIdAndTypeSince(memoryId, EvidenceType.HIT.name(), cutoff);
+        int recentDistinctAnalyses = eventMapper.countDistinctAnalysesByMemoryIdAndTypeSince(
+                memoryId, EvidenceType.HIT.name(), cutoff);
         LocalDateTime latestSeen = eventMapper
                 .findLatestCreatedAtByMemoryIdAndType(memoryId, EvidenceType.HIT.name())
                 .orElse(memory.getLastSeenAt() != null ? memory.getLastSeenAt() : now);
@@ -252,12 +265,11 @@ public class MemoryConsolidationService {
         memory.setHitCount(totalHits);
         memory.setRecentHitCount(recentHits);
         memory.setLastSeenAt(latestSeen);
-        lifecycleService.onHitRecorded(memory, recentHits, now);
+        lifecycleService.onHitRecorded(memory, recentDistinctAnalyses, now);
         memoryMapper.updateMetricsAndStatus(memory);
 
         if (MemoryStatus.MASTERED.name().equals(previousStatus)
-                || MemoryStatus.PRACTICING.name().equals(previousStatus)
-                || (memory.getPracticedCount() != null && memory.getPracticedCount() > 0)) {
+                || (memory.getCorrectCount() != null && memory.getCorrectCount() > 0)) {
             masteryService.recalculateAndSave(memory, now);
         }
     }
@@ -348,16 +360,19 @@ public class MemoryConsolidationService {
         String good = TextSupport.trimToNull(rawGood);
         if (bad != null) {
             String normalizedBad = normalize(bad);
-            for (ConversationAnalysisItem item : validItems) {
-                String orig = TextSupport.trimToNull(item.getOriginalSentence());
-                if (orig != null && normalize(orig).equals(normalizedBad)) {
-                    String resolvedGood = good != null ? good : TextSupport.trimToNull(item.getSuggestion());
-                    return new GroundedExample(orig, resolvedGood);
+            if (normalizedBad.length() >= CANONICAL_SUBSTRING_MIN_LEN) {
+                for (ConversationAnalysisItem item : validItems) {
+                    String orig = TextSupport.trimToNull(item.getOriginalSentence());
+                    if (orig != null && normalize(orig).contains(normalizedBad)) {
+                        String resolvedBad = TextSupport.truncate(bad, CANONICAL_BAD_MAX_LEN);
+                        String resolvedGood = good != null ? good : TextSupport.trimToNull(item.getSuggestion());
+                        return new GroundedExample(resolvedBad, resolvedGood);
+                    }
                 }
             }
         }
         return new GroundedExample(
-                TextSupport.trimToNull(fallback.getOriginalSentence()),
+                TextSupport.truncate(TextSupport.trimToNull(fallback.getOriginalSentence()), CANONICAL_BAD_MAX_LEN),
                 TextSupport.trimToNull(fallback.getSuggestion()));
     }
 
